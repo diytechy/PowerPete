@@ -20,6 +20,7 @@
 #include "externs.h"
 #include "renderdrivers.h"
 #include "version.h"
+#include "webhost.h"
 
 /****************************/
 /*    PROTOTYPES            */
@@ -471,6 +472,10 @@ void PresentIndexedFramebuffer(void)
 	SDLRender_PresentFramebuffer();
 #endif
 
+#ifdef __EMSCRIPTEN__
+	WebHost_WaitForFrame();		// yield to the browser until the next display refresh (the desktop build blocks on vsync)
+#endif
+
 	//-------------------------------------------------------------------------
 	// Update debug info
 
@@ -517,6 +522,13 @@ static void MoveToPreferredDisplay(void)
 
 void SetFullscreenMode(bool enforceDisplayPref)
 {
+#ifdef __EMSCRIPTEN__
+	// The embedding page owns the canvas size (CSS) and fullscreen; never resize or go fullscreen ourselves.
+	(void) enforceDisplayPref;
+	OnChangeIntegerScaling();
+	return;
+#endif
+
 #if OSXPPC
 	if (gGamePrefs.displayMode == kDisplayMode_Windowed)
 	{
@@ -606,6 +618,10 @@ int GetMaxIntegerZoomForPreferredDisplay(void)
 
 void SetOptimalWindowSize(void)
 {
+#ifdef __EMSCRIPTEN__
+	return;		// the embedding page sizes the canvas
+#endif
+
 	SDL_WindowFlags windowFlags = SDL_GetWindowFlags(gSDLWindow);
 	SDL_RestoreWindow(gSDLWindow);
 

@@ -26,6 +26,7 @@
 #include "externs.h"
 #include "weapon.h"
 #include "font.h"
+#include "webhost.h"
 
 static void DoDifficultyScreen(void);
 
@@ -596,6 +597,9 @@ ObjNode		*nameObj;
 						/* ENTER NAME */
 
 	SDL_StartTextInput(gSDLWindow);
+#ifdef __EMSCRIPTEN__
+	WebHost_NotifyTextEntry(true);				// the page may show on-screen letters
+#endif
 
 	do
 	{
@@ -670,6 +674,9 @@ ObjNode		*nameObj;
 
 exit:;
 
+#ifdef __EMSCRIPTEN__
+	WebHost_NotifyTextEntry(false);
+#endif
 	SDL_StopTextInput(gSDLWindow);
 	ZapShapeTable(GROUP_WIN);
 }

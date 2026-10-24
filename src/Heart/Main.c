@@ -1261,7 +1261,11 @@ static void InitDefaultPrefs(void)
 	gGamePrefs.interlaceMode = false;
 	gGamePrefs.difficulty = DIFFICULTY_NORMAL;
 
-#if !OSXPPC
+#ifdef __EMSCRIPTEN__
+	gGamePrefs.pfSize = PFSIZE_WIDE;
+	gGamePrefs.displayMode = kDisplayMode_Windowed;		// the embedding page owns fullscreen
+	gGamePrefs.filterDithering = false;					// per-pixel filter pass is costly on low-end CPUs (WebHost_SetQuality turns it on)
+#elif !OSXPPC
 	gGamePrefs.pfSize = PFSIZE_WIDE;
 	gGamePrefs.displayMode = kDisplayMode_FullscreenStretched;
 	gGamePrefs.filterDithering = true;

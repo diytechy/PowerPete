@@ -78,7 +78,25 @@ if(NOT DEFINED SDL3_DIR)
 	unset(_sdl3_maybe)
 endif()
 
-if(NOT BUILD_SDL_FROM_SOURCE)
+if(EMSCRIPTEN)
+	# Web build: compile SDL3 (3.2.x) from a source tree, statically.
+	# Pass -DSDL3_SOURCE_DIR=<path to SDL3-3.2.x source>.
+	if(NOT DEFINED SDL3_SOURCE_DIR)
+		message(FATAL_ERROR "Web build: pass -DSDL3_SOURCE_DIR=<SDL3 3.2.x source tree>")
+	endif()
+	set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+	set(SDL_STATIC ON CACHE BOOL "" FORCE)
+	set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
+	set(SDL_PTHREADS OFF CACHE BOOL "" FORCE)	# single-threaded wasm: no SharedArrayBuffer/COOP/COEP needed
+	set(SDL_CAMERA OFF CACHE BOOL "" FORCE)
+	set(SDL_SENSOR OFF CACHE BOOL "" FORCE)
+	add_subdirectory("${SDL3_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/SDL3" EXCLUDE_FROM_ALL)
+	# Pomme calls find_package(SDL3); satisfy it with the in-tree SDL3::SDL3 target.
+	file(WRITE "${CMAKE_BINARY_DIR}/sdl3-in-tree/SDL3Config.cmake" "set(SDL3_FOUND TRUE)\n")
+	set(SDL3_DIR "${CMAKE_BINARY_DIR}/sdl3-in-tree")
+	set(SDL_STATIC ON)
+	message("Web build: SDL3 from source: ${SDL3_SOURCE_DIR}")
+elseif(NOT BUILD_SDL_FROM_SOURCE)
 	find_package(SDL3 CONFIG REQUIRED)
 	message("Found pre-built SDL3")
 else()
@@ -95,7 +113,9 @@ endif()
 
 add_subdirectory(extern/Pomme)
 
-find_package(OpenGL REQUIRED)  # only actually required if we want to force GLRENDER
+if(NOT EMSCRIPTEN)
+	find_package(OpenGL REQUIRED)  # only actually required if we want to force GLRENDER
+endif()
 
 #------------------------------------------------------------------------------
 # EXECUTABLE TARGET
@@ -127,11 +147,15 @@ target_include_directories(${GAME_TARGET} PRIVATE ${GAME_SRCDIR}/Headers)
 # COMPILER/LINKER OPTIONS
 #------------------------------------------------------------------------------
 
-add_compile_definitions(
-	"$<$<CONFIG:DEBUG>:_DEBUG>"
-	GLRENDER    # Mighty Mike only (comment out to use SDL's 2D renderer)
-	#NOVSYNC    # Mighty Mike only
-)
+add_compile_definitions("$<$<CONFIG:DEBUG>:_DEBUG>")
+
+if(NOT EMSCRIPTEN)
+	# Web build leaves GLRENDER undefined, so SDLRender.c presents via SDL's GLES2 renderer (WebGL)
+	add_compile_definitions(
+		GLRENDER    # Mighty Mike only (comment out to use SDL's 2D renderer)
+		#NOVSYNC    # Mighty Mike only
+	)
+endif()
 
 target_compile_definitions(${GAME_TARGET} PRIVATE
 	GL_SILENCE_DEPRECATION)
@@ -210,7 +234,12 @@ else()
 endif()
 
 # Link core dependencies
-target_link_libraries(${GAME_TARGET} PRIVATE Pomme OpenGL::GL)
+if(EMSCRIPTEN)
+	target_link_libraries(${GAME_TARGET} PRIVATE Pomme)
+	include(${CMAKE_SOURCE_DIR}/web/emscripten.cmake)
+else()
+	target_link_libraries(${GAME_TARGET} PRIVATE Pomme OpenGL::GL)
+endif()
 
 # Add required frameworks for KillMacMouseAcceleration
 if(APPLE)
@@ -283,8 +312,10 @@ else()
 	set(GAME_DATA_TARGET_LOCATION "$<TARGET_FILE_DIR:${GAME_TARGET}>/Data")
 endif()
 
-add_custom_command(TARGET ${GAME_TARGET} POST_BUILD
-	COMMAND ${CMAKE_COMMAND} -E copy_directory "${GAME_DATADIR}" "${GAME_DATA_TARGET_LOCATION}")
+if(NOT EMSCRIPTEN)	# the web build packages Data with the file packager instead (web/emscripten.cmake)
+	add_custom_command(TARGET ${GAME_TARGET} POST_BUILD
+		COMMAND ${CMAKE_COMMAND} -E copy_directory "${GAME_DATADIR}" "${GAME_DATA_TARGET_LOCATION}")
+endif()
 
 if(APPLE)
 	set(INFO_PLIST "${GAME_DATA_TARGET_LOCATION}/../Info.plist")

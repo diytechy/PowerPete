@@ -19,6 +19,7 @@
 #include "window.h"
 #include "structures.h"
 #include "externs.h"
+#include "webhost.h"
 
 /**********************/
 /*     PROTOTYPES     */
@@ -98,6 +99,15 @@ void UpdateInput(void)
 
 	gTextInput[0] = '\0';
 
+#ifdef __EMSCRIPTEN__
+	if (WebHost_QuitRequested())						// the host asked us to leave (Home button)
+	{
+		CleanQuit();
+		return;
+	}
+	WebHost_ApplyPendingSettings();
+#endif
+
 
 	/**********************/
 	/* DO SDL MAINTENANCE */
@@ -142,6 +152,11 @@ void UpdateInput(void)
 		}
 	}
 
+#ifdef __EMSCRIPTEN__
+	if (!gTextInput[0])
+		WebHost_PopText(gTextInput, sizeof(gTextInput));	// letters typed on the page's on-screen keyboard
+#endif
+
 	// --------------------------------------------
 	// Update raw keyboard state
 
@@ -154,7 +169,11 @@ void UpdateInput(void)
 
 		for (int i = 0; i < minNumKeys; i++)
 		{
+#ifdef __EMSCRIPTEN__
+			UpdateKeyState(&gRawKeyboardState[i], keystate[i] || WebHost_GetVirtualScancode(i));
+#else
 			UpdateKeyState(&gRawKeyboardState[i], keystate[i]);
+#endif
 		}
 
 		// fill out the rest
@@ -235,8 +254,16 @@ void UpdateInput(void)
 			}
 		}
 
+#ifdef __EMSCRIPTEN__
+		downNow |= WebHost_GetVirtualNeed(i);				// the page's on-screen pad
+#endif
+
 		UpdateKeyState(&gNeedStates[i], downNow);
 	}
+
+#ifdef __EMSCRIPTEN__
+	WebHost_EndInputPoll();
+#endif
 }
 
 void ClearInput(void)

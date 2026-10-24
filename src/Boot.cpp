@@ -15,6 +15,7 @@ extern "C"
 	#include "renderdrivers.h"
 	#include "framebufferfilter.h"
 	#include "version.h"
+	#include "webhost.h"
 
 	SDL_Window* gSDLWindow = nullptr;
 	FSSpec gDataSpec;
@@ -86,6 +87,15 @@ static void Boot(int argc, char** argv)
 	SDL_SetLogPriorities(SDL_LOG_PRIORITY_VERBOSE);
 #else
 	SDL_SetLogPriorities(SDL_LOG_PRIORITY_INFO);
+#endif
+
+#ifdef __EMSCRIPTEN__
+	// Web build defaults (the page can override any of these through environment variables, see web/pre.js):
+	// a touch on the canvas must not become a left click (left click = Attack), and keyboard
+	// listeners go on the canvas rather than the whole window so the host page keeps its own keys.
+	SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+	SDL_SetHint(SDL_HINT_EMSCRIPTEN_CANVAS_SELECTOR, "#canvas");
+	SDL_SetHint(SDL_HINT_EMSCRIPTEN_KEYBOARD_ELEMENT, "#canvas");
 #endif
 
 	// Start our "machine"
@@ -181,8 +191,14 @@ int main(int argc, char** argv)
 	if (!success)
 	{
 		SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Uncaught exception: %s", uncaught.c_str());
+#ifndef __EMSCRIPTEN__
 		SDL_ShowSimpleMessageBox(0, GAME_FULL_NAME, uncaught.c_str(), nullptr);
+#endif
 	}
+
+#ifdef __EMSCRIPTEN__
+	WebHost_NotifyExit(success);		// the page tears down (and loses the WebGL context)
+#endif
 
 	return success ? 0 : 1;
 }

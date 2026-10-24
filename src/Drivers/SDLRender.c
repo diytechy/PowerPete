@@ -28,7 +28,11 @@ static SDL_Renderer*	gSDLRenderer		= NULL;
 static SDL_Texture*		gSDLTexture			= NULL;
 static color_t*			gFinalFramebuffer	= NULL;
 const char*				gRendererName		= "NULL";
+#ifdef __EMSCRIPTEN__
+Boolean					gCanDoHQStretch		= false;	// web: let the GPU scale the 1x frame (HQ 2x costs ~4x CPU per frame; see WebHost_SetQuality)
+#else
 Boolean					gCanDoHQStretch		= true;
+#endif
 
 Boolean SDLRender_Init(void)
 {
