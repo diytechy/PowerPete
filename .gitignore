@@ -10,6 +10,12 @@ cache/
 /out/
 /dist/
 
+# OtterTube / WebAssembly pack outputs
+/packs/
+/packs-isolated/
+*.wasm
+*.data
+
 # IDEs
 .vs/
 /.vscode
