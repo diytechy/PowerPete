@@ -521,13 +521,13 @@ SDL_DisplayID GetPreferredSDLDisplayID(void)
 	SDL_DisplayID* displays = SDL_GetDisplays(&numDisplays);
 	SDL_DisplayID prefDisplay = 0;
 
-	if (gGamePrefs.displayNum < numDisplays)
+	if (gGamePrefs.displayNum >= numDisplays)
+	{
+		gGamePrefs.displayNum = 0;		// that monitor is gone: the first one
+	}
+	if (numDisplays > 0)
 	{
 		prefDisplay = displays[gGamePrefs.displayNum];
-	}
-	else
-	{
-		gGamePrefs.displayNum = 0;
 	}
 
 	SDL_free(displays);

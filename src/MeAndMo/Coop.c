@@ -160,10 +160,11 @@ void CoopLimitMove(void)
   if (labs(gY.Int - other->gMyY) > maxY && labs(gY.Int - other->gMyY) > labs(oldY - other->gMyY))
    { gY = gThisNodePtr->Y; gDY = gSumDY = 0; }
  } // A dead partner must not anchor the survivor to a cleared section of map.
- // Keep the sprite inside the visible camera while it catches up.
- if (gX.Int < gScrollX + 24 || gX.Int > gScrollX + PF_WINDOW_WIDTH - 24)
+ // Keep the sprite inside the visible camera while it catches up. Whoever is
+ // outside already (the camera moved, a knock, a platform) can still walk back in.
+ if ((gX.Int < gScrollX + 24 && gX.L < gThisNodePtr->X.L) || (gX.Int > gScrollX + PF_WINDOW_WIDTH - 24 && gX.L > gThisNodePtr->X.L))
   { gX = gThisNodePtr->X; gDX = gSumDX = 0; }
- if (gY.Int < gScrollY + 40 || gY.Int > gScrollY + PF_WINDOW_HEIGHT - 24)
+ if ((gY.Int < gScrollY + 40 && gY.L < gThisNodePtr->Y.L) || (gY.Int > gScrollY + PF_WINDOW_HEIGHT - 24 && gY.L > gThisNodePtr->Y.L))
   { gY = gThisNodePtr->Y; gDY = gSumDY = 0; }
 }
 static void RevivePlayer(int p, int partner)

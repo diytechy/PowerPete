@@ -426,7 +426,6 @@ bool IsCmdQPressed(void)
 
 SDL_Gamepad* TryOpenGamepad(bool showMessage)
 {
- (void) showMessage;
  if (gCoopEnabled)
  {
   CoopSyncControllers();
@@ -445,36 +444,91 @@ SDL_Gamepad* TryOpenGamepad(bool showMessage)
   }
   return gSDLGamepad;
  }
- int count = 0;
- SDL_JoystickID* ids = SDL_GetGamepads(&count);
- for (int i = 0; i < count; i++)
- {
-  if ((gSDLGamepad && SDL_GetGamepadID(gSDLGamepad) == ids[i])
-   || (gSecondGamepad && SDL_GetGamepadID(gSecondGamepad) == ids[i])) continue;
-  SDL_Gamepad** slot = !gSDLGamepad ? &gSDLGamepad : gCoopEnabled && !gSecondGamepad ? &gSecondGamepad : NULL;
-  if (!slot) break;
-  *slot = SDL_OpenGamepad(ids[i]);
-  if (*slot) SDL_Log("P%d controller: %s", slot == &gSDLGamepad ? 1 : 2, SDL_GetGamepadName(*slot));
- }
- SDL_free(ids);
- return gSDLGamepad;
+
+	// Without --coop: exactly as before the co-op.
+	if (gSDLGamepad)
+	{
+		SDL_Log("Already have a valid gamepad.");
+		return gSDLGamepad;
+	}
+
+	int numJoysticks = 0;
+	SDL_JoystickID* joysticks = SDL_GetJoysticks(&numJoysticks);
+
+	for (int i = 0; i < numJoysticks && gSDLGamepad == NULL; i++)
+	{
+		SDL_JoystickID joystickID = joysticks[i];
+		if (SDL_IsGamepad(joystickID))
+		{
+			gSDLGamepad = SDL_OpenGamepad(joystickID);
+			if (gSDLGamepad)
+				GAME_ASSERT(SDL_GetGamepadID(gSDLGamepad) == joystickID);
+		}
+	}
+
+	SDL_free(joysticks);
+	joysticks = NULL;
+
+	if (numJoysticks == 0)
+	{
+		return NULL;
+	}
+
+	if (!gSDLGamepad)
+	{
+		SDL_Log("Joystick(s) found, but none is suitable as an SDL_Gamepad.");
+		if (showMessage)
+		{
+			char messageBuf[1024];
+			SDL_snprintf(messageBuf, sizeof(messageBuf),
+				"The game does not support your controller yet (\"%s\").\n\n"
+				"You can play with the keyboard instead. Sorry!",
+				SDL_GetJoystickNameForID(0));
+			SDL_ShowSimpleMessageBox(
+				SDL_MESSAGEBOX_WARNING,
+				"Controller not supported",
+				messageBuf,
+				gSDLWindow);
+		}
+		return NULL;
+	}
+
+	SDL_Log("Opened joystick %d as controller: %s", SDL_GetGamepadID(gSDLGamepad), SDL_GetGamepadName(gSDLGamepad));
+
+	gSDLHaptic = SDL_OpenHapticFromJoystick(SDL_GetGamepadJoystick(gSDLGamepad));
+	if (gSDLHaptic)
+	{
+		SDL_InitHapticRumble(gSDLHaptic);
+	}
+
+	return gSDLGamepad;
 }
 
 static void OnJoystickRemoved(SDL_JoystickID which)
 {
- if (gCoopEnabled) { TryOpenGamepad(false); return; }
- for (int p = 0; p < 2; p++)
- {
-  SDL_Gamepad** slot = p == 0 ? &gSDLGamepad : &gSecondGamepad;
-  if (!*slot || SDL_GetGamepadID(*slot) != which) continue;
-  SDL_CloseGamepad(*slot);
-  *slot = NULL;
-  SDL_memset(&gPlayerInputs[p], 0, sizeof(PlayerInput));
-  if (p == 0 && gSDLHaptic) { SDL_CloseHaptic(gSDLHaptic); gSDLHaptic = NULL; }
- }
- if (!gCoopEnabled && !gSDLGamepad && gSecondGamepad)
- { gSDLGamepad = gSecondGamepad; gSecondGamepad = NULL; }
- TryOpenGamepad(false); // Existing co-op slots never migrate to the other player.
+ if (gCoopEnabled) { TryOpenGamepad(false); return; } // Co-op slots never migrate to the other player.
+
+	if (NULL == gSDLGamepad)		// don't care, I didn't open any controller
+		return;
+
+	if (which != SDL_GetGamepadID(gSDLGamepad))	// don't care, this isn't the joystick I'm using
+		return;
+
+	SDL_Log("Current joystick was removed: %d", which);
+
+	// Nuke haptic device, if any
+	if (gSDLHaptic)
+	{
+		SDL_CloseHaptic(gSDLHaptic);
+		gSDLHaptic = NULL;
+	}
+
+	// Nuke reference to this controller+joystick
+	SDL_CloseGamepad(gSDLGamepad);
+	gSDLGamepad = NULL;
+
+	// Try to open another gamepad if any is connected.
+	TryOpenGamepad(false);
 }
 
 int32_t GetLeftStickMagnitude_Fix32(void)

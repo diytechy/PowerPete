@@ -94,7 +94,7 @@ bool CoopSaveBindings(void)
    }
  }
  if (fclose(file) != 0) ok = false;
- if (ok) ok = rename(temp, path) == 0;
+ if (ok) ok = SDL_RenamePath(temp, path); // C rename() does not replace a file on Windows
  if (ok) SDL_memcpy(savedProfiles, gCoopProfiles, sizeof(savedProfiles));
  return ok;
 }

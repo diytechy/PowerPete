@@ -26,13 +26,21 @@
 #include "window.h"
 #include "io.h"
 
+SDL_DisplayID GetPreferredSDLDisplayID(void);
 bool gRunCoopSmokeTests;
 bool gRunCoopSetupSmoke;
 static SDL_JoystickID testIDs[2];
 static SDL_Joystick* sticks[2];
+static int failures;
 static void Check(bool success, const char* label)
 {
- if (!success) { fprintf(stderr, "FAIL: %s\n", label); fflush(stderr); exit(1); }
+ if (!success)
+ {
+  fprintf(stderr, "FAIL: %s\n", label); fflush(stderr);
+  failures++;
+  if (!SDL_getenv("COOP_SMOKE_KEEP_GOING")) exit(1);
+  return;
+ }
  fprintf(stderr, "PASS: %s\n", label);
 }
 void CoopAttachTestControllers(void)
@@ -169,6 +177,30 @@ static void CheckDeadPartnerTether(int deadPlayer)
  gScrollX = scrollX; gScrollY = scrollY;
 }
 
+// A shift of the camera can leave a player outside the visible margin: the way back in stays open, the way further out does not.
+static void CheckWayBackIntoView(int p)
+{
+ ObjNode* node = gCoopPlayers[p].gMyNodePtr;
+ CoopBeginObject(node);
+ gThisNodePtr = node;
+ long oldX = node->X.Int, oldY = node->Y.Int;
+ const struct { int x, y, dx, dy; const char* where; } edge[4] = {
+  {gScrollX+10, gScrollY+PF_WINDOW_HEIGHT/2, 1, 0, "left"}, {gScrollX+PF_WINDOW_WIDTH-10, gScrollY+PF_WINDOW_HEIGHT/2, -1, 0, "right"},
+  {gScrollX+PF_WINDOW_WIDTH/2, gScrollY+20, 0, 1, "top"}, {gScrollX+PF_WINDOW_WIDTH/2, gScrollY+PF_WINDOW_HEIGHT-10, 0, -1, "bottom"} };
+ for (int i = 0; i < 4; i++)
+  for (int way = 1; way >= -1; way -= 2)
+  {
+   // The partner stands in the middle, so only the margin decides.
+   gCoopPlayers[p^1].gMyX = gScrollX+PF_WINDOW_WIDTH/2; gCoopPlayers[p^1].gMyY = gScrollY+PF_WINDOW_HEIGHT/2;
+   node->X.Int = edge[i].x; node->Y.Int = edge[i].y;
+   gX = node->X; gY = node->Y; gX.Int += way*edge[i].dx*4; gY.Int += way*edge[i].dy*4;
+   CoopLimitMove();
+   bool moved = gX.Int != edge[i].x || gY.Int != edge[i].y;
+   Check(moved == (way > 0), way > 0 ? "a player outside the view can walk back in" : "a player outside the view cannot walk further out");
+  }
+ node->X.Int = oldX; node->Y.Int = oldY; gX = node->X; gY = node->Y;
+ CoopEndObject();
+}
 static void CheckPermanentDeath(int p)
 {
  int oldLives=gNumLives;
@@ -213,6 +245,7 @@ static void CheckCoopBindings(void)
  Check(gPlayerInputs[1].pressed[kNeed_Attack],"release rearms captured inputs");
  Check(SDL_memcmp(legacy,gGamePrefs.keys,sizeof(legacy))==0,"co-op remapping leaves legacy single-player bindings unchanged");
  Check(CoopSaveBindings(),"co-op profiles save to isolated test preferences");
+ Check(CoopSaveBindings(),"saving again replaces the file (every level saves once more)");
  CoopProfile persisted=gCoopProfiles[1]; CoopResetBindings(1); CoopTestReloadBindings();
  Check(SDL_memcmp(&persisted,&gCoopProfiles[1],sizeof(persisted))==0,"co-op binding file round trip preserves both profiles");
  SDL_memcpy(gCoopProfiles,old,sizeof(old));
@@ -465,6 +498,12 @@ void CoopRunSmokeTests(void)
   ObjNode* n = gCoopPlayers[p].gMyNodePtr;
   Check(n->X.Int >= gScrollX+14 && n->X.Int <= gScrollX+PF_WINDOW_WIDTH-14, "player visible in shared camera");
  }
+ {
+  long x[2] = {gCoopPlayers[0].gMyX, gCoopPlayers[1].gMyX}, y[2] = {gCoopPlayers[0].gMyY, gCoopPlayers[1].gMyY};
+  CheckWayBackIntoView(1);
+  for (int p = 0; p < 2; p++) { gCoopPlayers[p].gMyX = x[p]; gCoopPlayers[p].gMyY = y[p]; }
+  gMyX = x[0]; gMyY = y[0];
+ }
  CheckPermanentDeath(0); CheckPermanentDeath(1);
  // Exercise the last-bunny pickup through the real collision/bonus path.
  gNumBunnies = 1;
@@ -495,6 +534,28 @@ void CoopRunSmokeTests(void)
  Check(gCoopPlayers[0].gMyNodePtr->CoopOwner == 1 && gCoopPlayers[1].gMyNodePtr->CoopOwner == 2
   && gCoopPlayers[0].gMyHealth > 0 && gCoopPlayers[1].gMyHealth > 0
   && gNumBunnies > 0 && !gFinishedArea, "next level creates healthy players and fresh objectives");
+ // The last bunny with a partner who is out for the level: the survivor still finishes it.
+ for (int out = 0; out < 2; out++)
+ {
+  gIsInGame = true; gNumLives = 1; gFinishedArea = false;
+  CoopBeginObject(gCoopPlayers[out].gMyNodePtr);
+  gMyHealth = 0; gMyBlinkieTimer = gShieldTimer = 0;
+  IGotHurt();
+  CoopEndObject();
+  Tick(160);
+  Check(gCoopPlayers[out].doneDead && !gGlobFlag_MeDoneDead, "one player is out for the level");
+  gNumBunnies = 0;
+  Tick(320);
+  Check(gFinishedArea, "a level ends with one player out");
+  gIsInGame = false; gMyHealth = gCoopPlayers[0].gMyHealth;
+  InitArea();
+ }
+ {
+  Byte display = gGamePrefs.displayNum;
+  gGamePrefs.displayNum = 200;
+  Check(GetPreferredSDLDisplayID() != 0 && gGamePrefs.displayNum == 0, "a monitor that is gone becomes the first one");
+  gGamePrefs.displayNum = display;
+ }
  // Test game-over with no team spares, without entering high-score UI.
  gIsInGame = true;
  gNumLives = 1;
@@ -549,5 +610,6 @@ void CoopRunSmokeTests(void)
  for (ObjNode* n=FirstNodePtr;n;n=n->NextNode) if (n->CType==CTYPE_MYGUY) peteCount++;
  Check(peteCount==1 && !gCoopReady,"original alternating-player mode initializes one active Pete");
  for (int p = 0; p < 2; p++) { SDL_CloseJoystick(sticks[p]); SDL_DetachVirtualJoystick(testIDs[p]); }
+ if (failures) { fprintf(stderr, "COOP SMOKE FAILED: %d\n", failures); exit(1); }
  fprintf(stderr, "COOP SMOKE PASSED (SDL virtual controllers; human play unverified)\n");
 }
