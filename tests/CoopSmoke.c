@@ -29,6 +29,8 @@
 SDL_DisplayID GetPreferredSDLDisplayID(void);
 bool gRunCoopSmokeTests;
 bool gRunCoopSetupSmoke;
+int gCoopSetupScript; // which start buttons are pressed on the setup screen, see CheckSetupScreen
+static int scriptStep;
 static SDL_JoystickID testIDs[2];
 static SDL_Joystick* sticks[2];
 static int failures;
@@ -74,6 +76,17 @@ void CoopAttachTestControllers(void)
 // reads real SDL joystick state through the production path.
 void CoopSetupSmokeInput(void)
 {
+ if (gCoopSetupScript)
+ {
+  scriptStep++;
+  bool first=scriptStep>=5 && scriptStep<8, later=scriptStep>=20 && scriptStep<23, last=scriptStep>=30 && scriptStep<33;
+  SDL_SetJoystickVirtualButton(sticks[0],SDL_GAMEPAD_BUTTON_START,gCoopSetupScript==3 ? false : gCoopSetupScript==2 ? first || later : gCoopSetupScript==4 ? first || last : first);
+  SDL_SetJoystickVirtualButton(sticks[1],SDL_GAMEPAD_BUTTON_START,gCoopSetupScript==3 ? first : gCoopSetupScript!=2 && later);
+  if (gCoopSetupScript==4 && scriptStep==10) { gCoopProfiles[0].binding[COOP_RADAR][1]=(CoopBinding){COOP_RAW_BUTTON,SDL_GAMEPAD_BUTTON_NORTH,0,0}; CoopRequireReady(); }
+  SDL_UpdateJoysticks();
+  if (scriptStep>=60) gAbortGameFlag=true; // the screen did not go on by itself
+  return;
+ }
  const bool* keys=SDL_GetKeyboardState(NULL);
  for (int p=0;p<2;p++) SDL_SetJoystickVirtualButton(sticks[p],SDL_GAMEPAD_BUTTON_START,keys[p==0 ? SDL_SCANCODE_F5 : SDL_SCANCODE_F6]);
  SDL_SetJoystickVirtualButton(sticks[0],SDL_GAMEPAD_BUTTON_WEST,keys[SDL_SCANCODE_F7]);
@@ -370,6 +383,30 @@ static void CheckCampaignMechanics(void)
  gIsInGame=false;
 }
 
+static bool SetupGoesOn(int script)
+{
+ long frames=gFrames; scriptStep=0; gCoopSetupScript=script;
+ CoopSetupScreen(CoopControllersNeedSetup());
+ gCoopSetupScript=0;
+ bool goesOn=!gAbortGameFlag; gAbortGameFlag=false;
+ for (int p=0;p<2;p++) SDL_SetJoystickVirtualButton(sticks[p],SDL_GAMEPAD_BUTTON_START,false);
+ ResetInput(); gFrames=frames;
+ return goesOn;
+}
+static void CheckSetupScreen(void)
+{
+ CoopRequireReady();
+ Check(!SetupGoesOn(2) && CoopControllersNeedSetup() && scriptStep==60,"the game waits while only one player has pressed start");
+ CoopRequireReady();
+ Check(SetupGoesOn(1) && !CoopControllersNeedSetup() && scriptStep==20,"the game goes on as soon as both have pressed start, with no menu row");
+ Check(SetupGoesOn(3) && !CoopControllersNeedSetup() && scriptStep==5,"opened during play, one start goes back to the game");
+ CoopProfile old[2]; SDL_memcpy(old,gCoopProfiles,sizeof(old));
+ CoopRequireReady();
+ Check(SetupGoesOn(4) && scriptStep==30,"after a change the player who was ready presses start again");
+ CoopProfile changed[2]; SDL_memcpy(changed,gCoopProfiles,sizeof(changed)); CoopTestReloadBindings();
+ Check(gCoopProfiles[0].binding[COOP_RADAR][1].type==COOP_RAW_BUTTON && SDL_memcmp(changed,gCoopProfiles,sizeof(changed))==0,"and the change is saved");
+ SDL_memcpy(gCoopProfiles,old,sizeof(old)); CoopSaveBindings();
+}
 void CoopRunSmokeTests(void)
 {
  Check(GetPlayerGamepad(0) && GetPlayerGamepad(1), "two independently assigned gamepads");
@@ -395,6 +432,7 @@ void CoopRunSmokeTests(void)
   fprintf(stderr,"COOP SETUP SMOKE PASSED\n"); gIsInGame=false; return;
  }
  CheckCoopBindings();
+ CheckSetupScreen();
  CheckDeadPartnerTether(0);
  CheckDeadPartnerTether(1);
  ResetInput();
@@ -534,6 +572,7 @@ void CoopRunSmokeTests(void)
  Check(gCoopPlayers[0].gMyNodePtr->CoopOwner == 1 && gCoopPlayers[1].gMyNodePtr->CoopOwner == 2
   && gCoopPlayers[0].gMyHealth > 0 && gCoopPlayers[1].gMyHealth > 0
   && gNumBunnies > 0 && !gFinishedArea, "next level creates healthy players and fresh objectives");
+ Check(!CoopControllersNeedSetup(), "the next level starts without the setup screen while both controllers are there");
  // The last bunny with a partner who is out for the level: the survivor still finishes it.
  for (int out = 0; out < 2; out++)
  {

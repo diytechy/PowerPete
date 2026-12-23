@@ -72,6 +72,7 @@ void CoopCameraCenter(long* x, long* y);
 #ifdef COOP_SMOKE_TESTS
 extern bool gRunCoopSmokeTests;
 extern bool gRunCoopSetupSmoke;
+extern int gCoopSetupScript;
 void CoopSetupSmokeInput(void);
 void CoopAttachTestControllers(void);
 void CoopRunSmokeTests(void);

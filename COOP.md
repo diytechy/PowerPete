@@ -53,8 +53,9 @@ acceptance of the continuation is still pending.
 
 ## Controller setup and calibration
 
-The first gameplay frame of each level waits in setup. Both players press their
-assigned **pause** control to mark ready, then select **save and resume**. Enemies
+The first gameplay frame of a new game waits in setup until each player has pressed
+Start (their assigned **pause** control); then the game goes on by itself. Later
+levels start without asking while both controllers stay connected. In setup, enemies
 and all gameplay timers remain frozen. During play, either player's pause control
 or keyboard **F1** opens setup. Disconnection opens it automatically before the
 next simulation step; held inputs are cleared and must be released before rearming.
@@ -81,7 +82,8 @@ For an unfamiliar or unmapped controller, use the keyboard for initial setup:
    Movement, shoot, both weapon selectors, radar, and pause must be bound to start.
 4. For N64-style controllers, capture the four C buttons as aim up/down/left/right.
    Two aim buttons together aim diagonally. No N64 button numbering is assumed.
-5. Both players press their captured pause buttons, then save and resume.
+5. Both players press their captured pause buttons. The changes are saved and the
+   game goes on.
 
 Axis activation uses a one-third-range threshold relative to the captured neutral
 value; this handles asymmetric triggers and modest stick drift. Defaults rely on

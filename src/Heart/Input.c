@@ -220,7 +220,7 @@ void UpdateInput(void)
 	// --------------------------------------------
 	// Parse system key chords
 #ifdef COOP_SMOKE_TESTS
-	if (gRunCoopSetupSmoke) CoopSetupSmokeInput();
+	if (gRunCoopSetupSmoke || gCoopSetupScript) CoopSetupSmokeInput();
 #endif
 
 	ParseAltEnter();

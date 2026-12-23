@@ -108,8 +108,8 @@ void CoopInitArea(void)
   SDL_memcpy(gCoopPlayers[1].weapons, previous.weapons, sizeof(previous.weapons));
  }
  else gCoopPlayers[1].gMyHealth = gMyMaxHealth;
+ // A new game asks for both players' start (CoopInitGame), a new level does not. A lost controller asks by itself.
  gHavePlayers = gCoopReady = true;
- CoopRequireReady();
  RestorePlayerOne();
 }
 void CoopBeginObject(ObjNode* node)

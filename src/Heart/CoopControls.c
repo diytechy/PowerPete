@@ -382,17 +382,24 @@ void CoopSetupScreen(bool required)
  gIsGamePaused=true; PauseAllChannels(true); ClearInput();
  int row=0, action=-1, player=0;
  bool done=false;
- const char* message="both players press their pause button when ready";
- while (!done)
+ const char* message="each player presses start to play";
+ while (!done && !gAbortGameFlag)
  {
+  bool pressed=false;
   UpdateInput();
   bool up=GetNewNeedState(kNeed_UIUp), down=GetNewNeedState(kNeed_UIDown);
   bool confirm=GetNewNeedState(kNeed_UIConfirm);
   if (up) row=(row+10)%11;
   if (down) row=(row+1)%11;
   for (int p=0;p<2;p++)
-   if (gPlayerInputs[p].pressed[kNeed_UIPause] && ProfileUsable(p)) ready[p]=true;
-  if (GetNewNeedState(kNeed_UILeft) || GetNewNeedState(kNeed_UIRight))
+   if (gPlayerInputs[p].pressed[kNeed_UIPause] && ProfileUsable(p)) ready[p]=pressed=true;
+  // Nobody on a couch looks for a menu row: the last player's start goes on with the game. Every change takes the readiness back first.
+  if (pressed && !CoopControllersNeedSetup())
+  {
+   if (SDL_memcmp(previous,gCoopProfiles,sizeof(previous))==0 || CoopSaveBindings()) { done=true; confirm=false; }
+   else message="could not save bindings. retry or cancel.";
+  }
+  if (!done && (GetNewNeedState(kNeed_UILeft) || GetNewNeedState(kNeed_UIRight)))
   {
    if (row<2) CycleDevice(row,GetNewNeedState(kNeed_UILeft) ? -1 : 1);
    else if (row==8 || row==9) { player=row-8; action=((action<0 ? 0 : action)+(GetNewNeedState(kNeed_UILeft) ? -1 : 1)+COOP_ACTIONS)%COOP_ACTIONS; }
@@ -411,7 +418,7 @@ void CoopSetupScreen(bool required)
    else if (row<6) { CoopResetBindings(row-4); CoopRequireReady(); }
    else if (row==6)
    {
-    if (CoopControllersNeedSetup()) message="connect. configure. both press pause. then resume.";
+    if (CoopControllersNeedSetup()) message="connect. configure. each player presses start.";
     else if (!CoopSaveBindings()) message="could not save bindings. retry or cancel.";
     else done=true;
    }
@@ -444,7 +451,7 @@ void CoopSetupScreen(bool required)
   for (int p=0;p<2;p++)
   {
    char line[80]; const char* name=controllers[p] ? SDL_GetJoystickName(controllers[p]) : "disconnected";
-   SDL_snprintf(line,sizeof(line),"%sP%d %.38s %s",row==p ? "> " : "  ",p+1,name ? name : "unknown",ready[p] ? "ready" : "waiting");
+   SDL_snprintf(line,sizeof(line),"%sP%d %.38s %s",row==p ? "> " : "  ",p+1,name ? name : "unknown",ready[p] ? "ready" : controllers[p] ? "press start" : "waiting");
    CoopDrawText(x+10,y+40+p*24,line,light);
   }
   const char* labels[]={"configure P1 all controls","configure P2 all controls","reset P1 defaults","reset P2 defaults","save and resume","cancel changes"};
