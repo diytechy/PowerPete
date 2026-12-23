@@ -24,6 +24,7 @@
 #include "infobar.h"
 #include "input.h"
 #include "externs.h"
+#include "coop.h"
 #include "weapon.h"
 #include "font.h"
 #include "webhost.h"
@@ -1697,6 +1698,9 @@ short	selection;
 			vtab += 13;
 		}
 
+		if (gCoopEnabled && i == 200 && gCoopPlayers[1].gMyMaxHealth < MAX_HEARTS)
+			gCoopPlayers[1].gMyMaxHealth++;
+
 		if (i == 200)											// see if get another heart
 		{
 			if (gMyMaxHealth < MAX_HEARTS)
@@ -1734,6 +1738,8 @@ short	selection;
 	}
 
 				/* DO SAVE SELECTION */
+
+	if (gCoopEnabled) goto bye; // Co-op runs do not have a compatible save format.
 
 	PresentIndexedFramebuffer();
 	Wait4(60*1);

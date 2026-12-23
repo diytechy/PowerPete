@@ -36,9 +36,6 @@ typedef struct ObjectEntryType
 	int16_t			type;
 	Byte			parm[4];
 }
-#if OSXPPC				// for some reason I can't get old GCC to honor #pragma pack on PPC
-__attribute__((packed))
-#endif
 ObjectEntryType;
 
 #pragma pack(pop)		// Stop tight packing of structs
@@ -66,6 +63,7 @@ typedef union MikeFixed
 
 struct ObjNode
 {
+	Byte		CoopOwner;		// 0: world, 1: P1, 2: P2 (runtime only)
 	long		Genre;			// obj genre: 0=sprite, 1=nonsprite
 	unsigned  long	Z;			// z sort value
 	long		Type;			// obj type
@@ -293,7 +291,7 @@ struct PrefsType
 	Byte		pfSize;
 	Byte		displayMode;
 	Byte		windowedZoom;
-	Byte		preferredDisplayMinus1;
+	Byte		displayNum;
 	Boolean		uncappedFramerate;
 	Boolean		filterDithering;
 	Boolean		music;

@@ -31,6 +31,8 @@
 #include "input.h"
 #include "version.h"
 #include "externs.h"
+#include "coop.h"
+#include "coopcontrols.h"
 #include "framebufferfilter.h"
 #include <SDL3/SDL.h>
 
@@ -95,6 +97,7 @@ void ToolBoxInit(void)
 
 void InitGame(void)
 {
+	CoopInitGame();
 	gFrames = 0;
 	gStartingArea = 0;								// assume area 0 unless loading old game (see below)
 
@@ -191,6 +194,8 @@ void InitArea(void)
 	InitKeys();
 	CountBunnies();
 	LoadCurrentPlayer(false);									// load current player's info (for 2 player mode)
+	CoopInitArea();
+	if (gCoopEnabled) LoadShapeTable(":Shapes:highscore.shapes", GROUP_WIN);
 	InitPlayfield();											// must init playfield *after* InitMe!
 	EraseStore();												// (sets up interlace fill)
 	PutPlayerSignal(true);										// put p1 or p2 message
@@ -270,6 +275,7 @@ static void UpdateSimAndRenderFixedFrame(void)
 
 	UpdateShakeyScreen();
 	ReadKeyboard();
+	if (!CoopControllerGate()) return;
 	MoveObjects();
 	SortObjectsByY();										// sort 'em
 	ScrollPlayfield();										// do playfield updating
@@ -317,6 +323,7 @@ static void UpdateSimAndRenderTweenedFrames(void)
 
 	UpdateShakeyScreen();
 	ReadKeyboard();
+	if (!CoopControllerGate()) return;
 	MoveObjects();
 	SortObjectsByY();										// sort 'em
 	UpdateTileAnimation();
@@ -363,6 +370,8 @@ void PlayArea(void)
 	MyRandomLong();
 
 	gIsInGame = true;
+	if (gCoopEnabled) { UpdateInput(); CoopControllerGate(); }
+	if (gAbortGameFlag) { gIsInGame = false; return; }
 
 	gTimeSinceSim = GAME_SPEED_SDL;						// force simulation to run once when we enter this function
 
@@ -386,7 +395,8 @@ void PlayArea(void)
 		if (GetNewNeedState(kNeed_UIPause) || IsCmdQPressed())				// see if abort game
 		{
 			PauseAllChannels(true);
-			gAbortGameFlag = AskIfQuit();
+			if (gCoopEnabled && !IsCmdQPressed()) CoopSetupScreen(false);
+			else gAbortGameFlag = AskIfQuit();
 			if (!gAbortGameFlag)
 				PauseAllChannels(false);
 		}
@@ -798,6 +808,7 @@ delete:
 
 void SaveGame(short	gameNum, Boolean atNextFlag)
 {
+	if (gCoopEnabled) return; // Never overwrite single-player saves with partial co-op state.
 OSErr		iErr;
 short		fRefNum;
 long		numBytes;
@@ -1034,6 +1045,8 @@ retry_area:	PlayArea();											// PLAY IT
 			{
 							/* HANDLE DEATH */
 
+				if (gCoopEnabled) goto game_over; // adapter has exhausted team spares
+
 				if (--gNumLives)								// see if got another life
 				{
 					SetScreenOffsetForArea();
@@ -1268,17 +1281,13 @@ static void InitDefaultPrefs(void)
 	gGamePrefs.pfSize = PFSIZE_WIDE;
 	gGamePrefs.displayMode = kDisplayMode_Windowed;		// the embedding page owns fullscreen
 	gGamePrefs.filterDithering = false;					// per-pixel filter pass is costly on low-end CPUs (WebHost_SetQuality turns it on)
-#elif !OSXPPC
+#else
 	gGamePrefs.pfSize = PFSIZE_WIDE;
 	gGamePrefs.displayMode = kDisplayMode_FullscreenStretched;
 	gGamePrefs.filterDithering = true;
-#else
-	gGamePrefs.pfSize = PFSIZE_MEDIUM;
-	gGamePrefs.displayMode = kDisplayMode_FullscreenCrisp;
-	gGamePrefs.filterDithering = false;
 #endif
 	gGamePrefs.windowedZoom = 0;	// 0 == automatic
-	gGamePrefs.preferredDisplayMinus1 = 0;
+	gGamePrefs.displayNum = 0;
 	gGamePrefs.uncappedFramerate = true;
 	gGamePrefs.music = true;
 	gGamePrefs.soundEffects = true;
@@ -1402,6 +1411,14 @@ void GameMain(void)
 
 	InitDefaultPrefs();
 	LoadPrefs();
+#ifdef COOP_SMOKE_TESTS
+	if (gRunCoopSmokeTests)
+	{
+		gGamePrefs.displayMode = kDisplayMode_Windowed;
+		gGamePrefs.pfSize = PFSIZE_WIDE;
+		SDL_memcpy(gGamePrefs.keys, kDefaultKeyBindings, sizeof(kDefaultKeyBindings));
+	}
+#endif
 	ApplyPrefs();
 	MakeGameWindow();	// now called by ApplyPrefs
 
@@ -1432,6 +1449,25 @@ void GameMain(void)
 	InitArea();
 	PlayArea();
 #endif
+
+#ifdef COOP_SMOKE_TESTS
+	if (gRunCoopSmokeTests)
+	{
+		CoopRunSmokeTests();
+		CleanQuit();
+		return;
+	}
+#endif
+	if (gCoopEnabled)
+	{
+		gDemoMode = DEMO_MODE_OFF;
+		gPlayerMode = ONE_PLAYER;
+		gLoadOldGameFlag = false;
+		InitGame();
+		Do1PlayerGame();
+		CleanQuit();
+		return;
+	}
 
 	DoLegal();
 	DoPangeaLogo();
