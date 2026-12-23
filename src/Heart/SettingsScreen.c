@@ -323,6 +323,16 @@ static MenuItem gPresentationMenu[] =
 	{
 		.type = kMenuItem_Cycler, .cycler =
 		{
+			.caption = "hits",
+			.callback = nil,
+			.valuePtr = &gGamePrefs.originalHits,
+			.numChoices = 2,
+			.choices = { "generous", "like original" },
+		}
+	},
+	{
+		.type = kMenuItem_Cycler, .cycler =
+		{
 			.caption = "titlebar debug",
 			.callback = OnChangeDebugInfoInTitleBar,
 			.valuePtr = &gGamePrefs.debugInfoInTitleBar,

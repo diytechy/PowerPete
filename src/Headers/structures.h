@@ -303,6 +303,7 @@ struct PrefsType
 	Boolean		thermometerScreen;
 	Boolean		debugInfoInTitleBar;
 	Boolean		colorCorrection;
+	Byte		originalHits;			// 0: generous (see shothit.h). Takes a byte that was padding: old Prefs files still load.
 	KeyBinding	keys[NUM_CONTROL_NEEDS];
 };
 typedef struct PrefsType PrefsType;

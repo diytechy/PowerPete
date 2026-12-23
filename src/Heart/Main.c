@@ -8,6 +8,8 @@
 /****************************/
 /*    EXTERNALS             */
 /****************************/
+#include <stddef.h>
+
 #include "myglobals.h"
 #include "objecttypes.h"
 #include "window.h"
@@ -1255,6 +1257,7 @@ void OptimizeMemory(void)
 static void InitDefaultPrefs(void)
 {
 	_Static_assert(sizeof(PREFS_MAGIC) <= sizeof(gGamePrefs.magic), "PREFS_MAGIC won't fit!");
+	_Static_assert(offsetof(PrefsType, keys) == 48, "Prefs v5 files on disk have the keys at 48");
 
 	SDL_memset(&gGamePrefs, 0, sizeof(gGamePrefs));
 	SDL_snprintf(gGamePrefs.magic, sizeof(gGamePrefs.magic), "%s", PREFS_MAGIC);
@@ -1284,6 +1287,7 @@ static void InitDefaultPrefs(void)
 	gGamePrefs.thermometerScreen = false;
 	gGamePrefs.debugInfoInTitleBar = false;
 	gGamePrefs.colorCorrection = true;
+	gGamePrefs.originalHits = 0;
 	SDL_memcpy(gGamePrefs.keys, kDefaultKeyBindings, sizeof(kDefaultKeyBindings));
 }
 
@@ -1333,6 +1337,9 @@ PrefsType	prefs;
 		SDL_Log("prefs file appears to be corrupt");
 		return iErr;
 	}
+
+	if (prefs.originalHits > 1)							// was padding in older files
+		prefs.originalHits = 0;
 
 	// Always reset non-remappable keys to defaults
 	SDL_memcpy(

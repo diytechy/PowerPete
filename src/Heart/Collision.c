@@ -14,6 +14,7 @@
 #include "object.h"
 #include "collision.h"
 #include "externs.h"
+#include "shothit.h"
 
 /****************************/
 /*    CONSTANTS             */
@@ -65,6 +66,17 @@ loop:
 
 
 
+					/* AN ENEMY AGAINST ONE OF MY SHOTS */
+
+	if ((thisNode->CType & CTYPE_MYBULLET) && !gGamePrefs.originalHits)
+	{
+		const ShotBox enemy = { gLeftSide, gTopSide, gRightSide, gBottomSide };
+		const ShotBox shot = { thisNode->LeftSide, thisNode->TopSide, thisNode->RightSide, thisNode->BottomSide };
+		if (!ShotHitsGenerously(enemy, shot))
+			goto next;
+		goto got_box;
+	}
+
 					/* DO RECTANGLE INTERSECTION */
 
 	if (gRightSide < thisNode->LeftSide)
@@ -82,6 +94,7 @@ loop:
 
 			/* THERE HAS BEEN A COLLISION SO CHECK WHICH SIDE PASSED THRU */
 
+got_box:
 	sideBits = 0;
 	cBits = thisNode->CBits;					// get collision info bits
 
