@@ -282,6 +282,37 @@ static void Box(int x, int y, int w, int h, Byte color)
    if (i >= 0 && i < VISIBLE_WIDTH && j >= 0 && j < VISIBLE_HEIGHT)
     gScreenLookUpTable[j][i] = color;
 }
+static Byte NearestColor(int red, int green, int blue)
+{
+ long best = -1; Byte found = 0;
+ for (int i = 0; i < 255; i++)
+ {
+  RGBColor c = gGamePalette.baseColors[i];
+  long r = (c.red>>8)-red, g = (c.green>>8)-green, b = (c.blue>>8)-blue, d = 2*r*r + 4*g*g + 3*b*b;
+  if (best < 0 || d < best) { best = d; found = i; }
+ }
+ return found;
+}
+// Both players are drawn from the same frames. For the second one the greens of the shirt become blues, as near as the level's
+// palette has them: green and blue also differ for somebody who cannot tell green from red. NULL: draw the frame as it is.
+const Byte* CoopSpriteColors(const ObjNode* node)
+{
+ if (!gCoopEnabled || !gCoopReady || !node || node != gCoopPlayers[1].gMyNodePtr) return NULL;
+ static RGBColor seen[256];
+ static Byte colors[256];
+ static bool made;
+ if (made && SDL_memcmp(seen, gGamePalette.baseColors, sizeof(seen)) == 0) return colors;
+ SDL_memcpy(seen, gGamePalette.baseColors, sizeof(seen)); made = true;
+ for (int i = 0; i < 256; i++)
+ {
+  int r = seen[i].red>>8, g = seen[i].green>>8, b = seen[i].blue>>8;
+  colors[i] = i;
+  if (i == 0 || i == 255 || g < 24 || g*4 < r*5 || g*4 < b*5) continue; // 0 is also "nothing here" in a frame
+  int v = SDL_min(255, g*17/10);
+  colors[i] = NearestColor(v/5, v*9/20, v);
+ }
+ return colors;
+}
 static void Label(int x, int y, int p, Byte color)
 {
  // 3x5 P followed by 1 or 2, rendered at twice native pixel size.
@@ -296,6 +327,7 @@ void CoopDrawOverlay(void)
  if (!gCoopEnabled || !gCoopReady || !gIsInGame || gIsGamePaused) return;
  Byte white, dark;
  CoopPaletteColors(&white,&dark);
+ const Byte shirt[2] = {NearestColor(80,230,80), NearestColor(110,170,255)};
  int panelWidth = SDL_min((PF_WINDOW_WIDTH-24)/2,200);
  for (int p = 0; p < 2; p++)
  {
@@ -303,7 +335,7 @@ void CoopDrawOverlay(void)
   int x = PF_WINDOW_LEFT + 12 + p * panelWidth;
   int y = PF_WINDOW_TOP + 8;
   Box(x-3, y-3, panelWidth-4, 40, dark);
-  Label(x, y, p, white);
+  Label(x, y, p, shirt[p]);
   for (int h = 0; h < s->gMyMaxHealth; h++)
   {
    Box(x+22+h*9, y, 7, 10, white);
@@ -332,7 +364,7 @@ void CoopDrawOverlay(void)
   if (node->DrawFlag && !IsDead(p) && markerY >= PF_WINDOW_TOP + 67)
   {
    Box(markerX-1, markerY-1, 17, 12, dark);
-   Label(markerX, markerY, p, white);
+   Label(markerX, markerY, p, shirt[p]);
   }
  }
  char lives[40];

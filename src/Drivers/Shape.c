@@ -15,6 +15,7 @@
 #include "misc.h"
 #include "shape.h"
 #include "externs.h"
+#include "coop.h"
 
 /****************************/
 /*    PROTOTYPES            */
@@ -747,6 +748,8 @@ int32_t	x, y;
 
 	destStartPtr = gPFLookUpTable[y] + x;						// calc draw addr
 
+	const Byte* colors = CoopSpriteColors(theNodePtr);			// the second player's shirt, else nil
+
 						/* DO THE DRAW */
 
 
@@ -761,7 +764,7 @@ int32_t	x, y;
 				const uint8_t*	maskPtr		= maskStartPtr;
 				for (int i = width; i; i--)
 				{
-					*destPtr = (*destPtr & *maskPtr) | *srcPtr;
+					*destPtr = (*destPtr & *maskPtr) | (colors ? colors[*srcPtr] : *srcPtr);
 					destPtr++;
 					maskPtr++;
 					srcPtr++;
@@ -809,7 +812,7 @@ int32_t	x, y;
 				for (int i = width; i; i--)						// draw remaining pixels
 				{
 					*destPtr =  (*destPtr & (*maskPtr | *tileMaskPtr)) |
-								 (*srcPtr & (*tileMaskPtr ^ 0xff));
+								 ((colors ? colors[*srcPtr] : *srcPtr) & (*tileMaskPtr ^ 0xff));
 					destPtr++;
 					maskPtr++;
 					srcPtr++;

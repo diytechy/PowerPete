@@ -66,6 +66,7 @@ void CoopEndFrame(void);
 void CoopLimitMove(void);
 void CoopTagObject(ObjNode* node);
 void CoopDrawOverlay(void);
+const Byte* CoopSpriteColors(const ObjNode* node);
 bool CoopSetDeathFlag(ObjNode* node);
 void CoopCameraCenter(long* x, long* y);
 

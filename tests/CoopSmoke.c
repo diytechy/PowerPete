@@ -295,6 +295,47 @@ static void CheckUnmappedDevice(void)
  CoopResetBindings(1); SDL_UpdateJoysticks(); UpdateInput();
 }
 
+// With COOP_PICTURES set to a folder, a picture of every area with both players side by side, to look at by eye.
+static void TakePicture(int scene, int area, const char* what)
+{
+ const char* folder=SDL_getenv("COOP_PICTURES");
+ if (!folder) return;
+ ObjNode* a=gCoopPlayers[0].gMyNodePtr; ObjNode* b=gCoopPlayers[1].gMyNodePtr;
+ long x=b->X.L, oldX=b->OldX.L; b->X.Int=a->X.Int+40; b->OldX=b->X;
+ SortObjectsByY(); DrawObjects(); DisplayPlayfield(); CoopDrawOverlay();
+ SDL_Surface* s=SDL_CreateSurface(VISIBLE_WIDTH,VISIBLE_HEIGHT,SDL_PIXELFORMAT_RGB24);
+ for (int j=0;j<VISIBLE_HEIGHT;j++) for (int i=0;i<VISIBLE_WIDTH;i++)
+ {
+  RGBColor c=gGamePalette.baseColors[gScreenLookUpTable[j][i]];
+  Byte* to=(Byte*)s->pixels+j*s->pitch+i*3; to[0]=c.red>>8; to[1]=c.green>>8; to[2]=c.blue>>8;
+ }
+ char path[512]; SDL_snprintf(path,sizeof(path),"%s/%d-%d%s.bmp",folder,scene,area,what); SDL_SaveBMP(s,path); SDL_DestroySurface(s);
+ EraseObjects(); b->X.L=x; b->OldX.L=oldX;
+}
+// How the frame both players are drawn from comes out: the pixels that are more green, or more blue, than anything else.
+static void CountShirt(const Byte* colors, int* green, int* blue, int* moved)
+{
+ const uint8_t* pixels; const uint8_t* mask; ObjNode* n=gCoopPlayers[0].gMyNodePtr;
+ const FrameHeader* f=GetFrameHeader(n->SpriteGroupNum,n->Type,n->CurrentFrame,&pixels,&mask);
+ *green=*blue=*moved=0;
+ for (int i=0;i<f->width*f->height;i++)
+ {
+  if (mask[i]) { if (colors && colors[pixels[i]]!=pixels[i]) (*moved)++; continue; }
+  RGBColor c=gGamePalette.baseColors[colors ? colors[pixels[i]] : pixels[i]];
+  int r=c.red>>8, g=c.green>>8, b=c.blue>>8;
+  if (g>=24 && g*4>=r*5 && g*4>=b*5) (*green)++;
+  if (b>=24 && b*4>=r*5 && b*4>=g*5) (*blue)++;
+ }
+}
+static void CheckShirt(void)
+{
+ int green1,blue1,green2,blue2,moved;
+ const Byte* colors=CoopSpriteColors(gCoopPlayers[1].gMyNodePtr);
+ Check(!CoopSpriteColors(gCoopPlayers[0].gMyNodePtr) && colors,"only the second player is drawn in other colors");
+ CountShirt(NULL,&green1,&blue1,&moved); CountShirt(colors,&green2,&blue2,&moved);
+ fprintf(stderr,"shirt: green %d -> %d, blue %d -> %d\n",green1,green2,blue1,blue2);
+ Check(green1>50 && green2==0 && blue2-blue1>=green1*3/4 && moved==0,"the green shirt is blue on the second player, with nothing drawn beside the figure");
+}
 static void CheckCampaignMechanics(void)
 {
  bool teleported=false, platformTested=false;
@@ -302,6 +343,8 @@ static void CheckCampaignMechanics(void)
  {
   gIsInGame=false; gSceneNum=scene; gAreaNum=area; InitArea(); gIsInGame=true;
   Check(gNumBunnies>0 && gCoopPlayers[0].gMyNodePtr->CoopOwner==1 && gCoopPlayers[1].gMyNodePtr->CoopOwner==2,"campaign area loads two owned avatars and shared objectives");
+  CheckShirt();
+  TakePicture(scene,area,"");
   gEnemyFreezeTimer=30000;
   if (scene==SCENE_FAIRY || scene==SCENE_BARGAIN)
   {
@@ -319,6 +362,7 @@ static void CheckCampaignMechanics(void)
     Check(gCoopPlayers[p].gMyNodePtr!=real[p] && gCoopPlayers[p].gMyNodePtr->CoopOwner==p+1,"transformed avatar retains its owner");
    }
    Tick(3);
+   TakePicture(scene,area,"-changed");
    for (int p=0;p<2;p++)
     Check(gCoopPlayers[p].gRealMePtr==real[p] && !real[p]->MoveFlag,"simultaneous transformations retain independent hidden avatars");
   }

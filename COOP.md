@@ -51,6 +51,13 @@ acceptance of the continuation is still pending.
 - Co-op saving/loading is disabled and the bonus save selection is skipped.
   Existing single-player save files are not overwritten by a co-op run.
 
+## Telling the players apart
+
+Player 1 wears the original green shirt, player 2 a blue one, and the P1 and P2 over
+their heads have the same colors. Turned into a frog, player 2 is a blue frog. The
+frames are the original ones: the greens are drawn as the nearest blues of the
+level's palette (`CoopSpriteColors` in `src/MeAndMo/Coop.c`).
+
 ## Controller setup and calibration
 
 The first gameplay frame of a new game waits in setup until each player has pressed
