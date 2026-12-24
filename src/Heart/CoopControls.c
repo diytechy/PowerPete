@@ -1,14 +1,11 @@
 // Co-op-only device assignment, captured bindings and frozen setup screen.
 #include <stdio.h>
 #include <stdlib.h>
-#include <ctype.h>
 #include "myglobals.h"
 #include "externs.h"
 #include "coop.h"
 #include "coopcontrols.h"
-#include "font.h"
-#include "shape.h"
-#include "objecttypes.h"
+#include "coopmenu.h"
 #include "window.h"
 #include "sound2.h"
 #include "misc.h"
@@ -22,7 +19,7 @@ static CoopProfile savedProfiles[2];
 static const char* captions[COOP_ACTIONS] = {
  "move up", "move down", "move left", "move right",
  "aim up", "aim down", "aim left", "aim right",
- "shoot", "previous weapon", "next weapon", "bunny radar", "pause" };
+ "shoot", "last weapon", "next weapon", "bunny radar", "pause" };
 
 #ifdef COOP_SMOKE_TESTS
 void CoopTestPath(char* path, size_t size, const char* name)
@@ -218,262 +215,216 @@ void CoopTestReady(int p) { ready[p] = ProfileUsable(p); }
 void CoopTestReloadBindings(void) { loaded=false; LoadBindings(); SDL_memcpy(gCoopProfiles,savedProfiles,sizeof(savedProfiles)); }
 #endif
 
-void CoopDrawBox(int x, int y, int w, int h, Byte color)
+const char* CoopControllerName(int p)
 {
- for (int j = y; j < y+h; j++)
-  for (int i = x; i < x+w; i++)
-   if (i >= 0 && i < VISIBLE_WIDTH && j >= 0 && j < VISIBLE_HEIGHT) gScreenLookUpTable[j][i] = color;
+ if (!controllers[p]) return NULL;
+ const char* name=SDL_GetJoystickName(controllers[p]);
+ return name ? name : "controller";
 }
-void CoopPaletteColors(Byte* light, Byte* dark)
+bool CoopPlayerReady(int p) { return ready[p]; }
+bool CoopHasAllButtons(int p) { return ProfileUsable(p); }
+const char* CoopActionName(int a) { return captions[a]; }
+// As the controller has them printed on it, where SDL knows the controller.
+void CoopBindingName(int p, int a, char* text, size_t size)
 {
- unsigned long brightest = 0, darkest = ~0UL;
- *light = *dark = 0;
- for (int i = 0; i < 255; i++)
- {
-  RGBColor c = gGamePalette.baseColors[i];
-  unsigned long l = (unsigned long)c.red + c.green + c.blue;
-  if (l > brightest) { brightest = l; *light = i; }
-  if (l < darkest) { darkest = l; *dark = i; }
- }
-}
-// Existing font, scaled down and recolored for the current level palette.
-void CoopDrawText(int x, int y, const char* text, Byte color)
-{
- for (; *text && x < VISIBLE_WIDTH-12; text++, x += 10)
- {
-  unsigned char c = tolower((unsigned char)*text);
-  if (c == ' ') continue;
-  if (c == '-') { CoopDrawBox(x+1,y+6,7,1,color); continue; }
-  int frame = ASCIIToBigFont(c);
-  if (!frame) continue;
-  const uint8_t *pixels, *mask;
-  const FrameHeader* fh = GetFrameHeader(GroupNum_BigFont, ObjType_BigFont, frame-1, &pixels, &mask);
-  for (int j = 0; j < 12; j++)
-   for (int i = 0; i < 9; i++)
-   {
-    int offset = (j * fh->height / 12) * fh->width + i * fh->width / 9;
-    if (mask[offset] != 255 && pixels[offset] != 179 && (pixels[offset] < 221 || pixels[offset] > 224)) CoopDrawBox(x+i, y+j, 1, 1, color);
-   }
- }
-}
-static void BindingName(CoopBinding b, char* text, size_t size)
-{
+ static const char* const sony[]={"cross","circle","square","triangle","share","ps","options","l3","r3","l1","r1","d-pad up","d-pad down","d-pad left","d-pad right"};
+ static const char* const others[]={"a","b","x","y","back","guide","start","l3","r3","lb","rb","d-pad up","d-pad down","d-pad left","d-pad right"};
+ static const char* const axes[][2]={{"stick left","stick right"},{"stick up","stick down"},{"r stick left","r stick right"},{"r stick up","r stick down"}};
+ CoopBinding b=gCoopProfiles[p].binding[a][0].type ? gCoopProfiles[p].binding[a][0] : gCoopProfiles[p].binding[a][1];
+ SDL_Gamepad* pad=GetPlayerGamepad(p);
+ SDL_GamepadType type=pad ? SDL_GetGamepadType(pad) : SDL_GAMEPAD_TYPE_UNKNOWN;
+ bool isSony=type==SDL_GAMEPAD_TYPE_PS3 || type==SDL_GAMEPAD_TYPE_PS4 || type==SDL_GAMEPAD_TYPE_PS5;
  switch (b.type)
  {
-  case COOP_PAD_BUTTON: SDL_snprintf(text,size,"pad button %d",b.id); break;
-  case COOP_PAD_AXIS: SDL_snprintf(text,size,"pad axis %d %s",b.id,b.direction > 0 ? "plus" : "minus"); break;
-  case COOP_RAW_BUTTON: SDL_snprintf(text,size,"raw button %d",b.id); break;
-  case COOP_RAW_AXIS: SDL_snprintf(text,size,"raw axis %d %s rest %d",b.id,b.direction > 0 ? "plus" : "minus",b.rest); break;
-  case COOP_RAW_HAT: SDL_snprintf(text,size,"raw hat %d direction %d",b.id,b.direction); break;
-  default: SDL_strlcpy(text,"unbound",size); break;
+  case COOP_PAD_BUTTON:
+   if (type==SDL_GAMEPAD_TYPE_PS3 && (b.id==SDL_GAMEPAD_BUTTON_BACK || b.id==SDL_GAMEPAD_BUTTON_START)) SDL_strlcpy(text,b.id==SDL_GAMEPAD_BUTTON_BACK ? "select" : "start",size);
+   else if (type==SDL_GAMEPAD_TYPE_PS5 && b.id==SDL_GAMEPAD_BUTTON_BACK) SDL_strlcpy(text,"create",size);
+   else if (b.id<(int)SDL_arraysize(sony)) SDL_strlcpy(text,(isSony ? sony : others)[b.id],size);
+   else SDL_snprintf(text,size,"button %d",b.id);
+   break;
+  case COOP_PAD_AXIS:
+   if (b.id==SDL_GAMEPAD_AXIS_LEFT_TRIGGER) SDL_strlcpy(text,isSony ? "l2" : "lt",size);
+   else if (b.id==SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) SDL_strlcpy(text,isSony ? "r2" : "rt",size);
+   else SDL_strlcpy(text,axes[b.id][b.direction>0],size);
+   break;
+  case COOP_RAW_BUTTON: SDL_snprintf(text,size,"button %d",b.id); break;
+  case COOP_RAW_AXIS: SDL_snprintf(text,size,"axis %d %s",b.id,b.direction>0 ? "up" : "down"); break;
+  case COOP_RAW_HAT: SDL_strlcpy(text,b.direction==SDL_HAT_UP ? "d-pad up" : b.direction==SDL_HAT_DOWN ? "d-pad down" : b.direction==SDL_HAT_LEFT ? "d-pad left" : "d-pad right",size); break;
+  default: SDL_strlcpy(text,"none",size); break;
  }
 }
-// Neutral baseline allows asymmetric axes/triggers. Capture only an intentional
-// excursion, then show the actual input and require confirmation.
-static bool Capture(int p, int a, Byte light, Byte dark)
+
+static void ShowFrame(void)
 {
- SDL_JoystickID id = CoopControllerID(p);
+#ifdef COOP_SMOKE_TESTS
+ if (gCoopSetupScript) return; // the scripts count frames, not time
+#endif
+ PresentIndexedFramebuffer(); SDL_Delay(16);
+}
+// What a controller does right now, as one binding. A known controller is read by SDL's names for its parts, any other one raw.
+typedef struct Reading { int axes[64], numAxes; bool buttons[128]; int numButtons; int hats[8], numHats; bool raw; } Reading;
+static void Read(int p, Reading* now)
+{
+ SDL_zerop(now);
+ SDL_Joystick* joy=controllers[p]; SDL_Gamepad* pad=GetPlayerGamepad(p);
+ now->raw=!pad;
+ now->numAxes=pad ? SDL_GAMEPAD_AXIS_COUNT : SDL_min(SDL_GetNumJoystickAxes(joy),64);
+ now->numButtons=pad ? SDL_GAMEPAD_BUTTON_COUNT : SDL_min(SDL_GetNumJoystickButtons(joy),128);
+ now->numHats=pad ? 0 : SDL_min(SDL_GetNumJoystickHats(joy),8);
+ for (int i=0;i<now->numAxes;i++) now->axes[i]=pad ? SDL_GetGamepadAxis(pad,i) : SDL_GetJoystickAxis(joy,i);
+ for (int i=0;i<now->numButtons;i++) now->buttons[i]=pad ? SDL_GetGamepadButton(pad,i) : SDL_GetJoystickButton(joy,i);
+ for (int i=0;i<now->numHats;i++) now->hats[i]=SDL_GetJoystickHat(joy,i);
+}
+static bool AtRest(const Reading* now, const Reading* before)
+{
+ for (int i=0;i<now->numButtons;i++) if (now->buttons[i]) return false;
+ for (int i=0;i<now->numHats;i++) if (now->hats[i]) return false;
+ for (int i=0;i<now->numAxes;i++) if (abs(now->axes[i]-before->axes[i])>1500 || (!now->raw && abs(now->axes[i])>10813)) return false;
+ return true;
+}
+static bool FindNew(const Reading* now, const Reading* rest, CoopBinding* found)
+{
+ const int directions[]={SDL_HAT_UP,SDL_HAT_DOWN,SDL_HAT_LEFT,SDL_HAT_RIGHT};
+ for (int i=0;i<now->numButtons;i++)
+  if (now->buttons[i]) { *found=(CoopBinding){now->raw ? COOP_RAW_BUTTON : COOP_PAD_BUTTON,i,0,0}; return true; }
+ for (int i=0;i<now->numHats;i++) for (int d=0;d<4;d++)
+  if (now->hats[i]&directions[d]) { *found=(CoopBinding){COOP_RAW_HAT,i,directions[d],0}; return true; }
+ for (int i=0;i<now->numAxes;i++)
+ {
+  int moved=now->axes[i]-rest->axes[i];
+  if (abs(moved)>22000) { *found=(CoopBinding){now->raw ? COOP_RAW_AXIS : COOP_PAD_AXIS,i,moved>0 ? 1 : -1,now->raw ? rest->axes[i] : 0}; return true; }
+ }
+ return false;
+}
+// The next button, stick or trigger that is moved on this player's controller becomes the action's. First everything has to be
+// let go, so that the press that chose the row does not count. Nothing pressed for eight seconds, Escape, or the controller gone: no change.
+static bool Capture(int p, int a, int row)
+{
+ enum { SETTLE_FRAMES=15, GIVE_UP_FRAMES=500 };
+ SDL_JoystickID id=CoopControllerID(p);
+ Reading now, rest; CoopBinding found={0}; bool have=false;
  if (!id) return false;
- int rest[256], buttons[256], hats[256];
- bool calibrated = false, captured = false;
- CoopBinding binding = {0};
- Byte* backdrop = malloc((size_t)VISIBLE_WIDTH * VISIBLE_HEIGHT);
- if (!backdrop) return false;
- for (int y = 0; y < VISIBLE_HEIGHT; y++) SDL_memcpy(backdrop+y*VISIBLE_WIDTH,gScreenLookUpTable[y],VISIBLE_WIDTH);
- ClearInput();
- for (;;)
+ Read(p,&rest);
+ for (int quiet=0,frames=0;frames<GIVE_UP_FRAMES;frames++)
  {
   UpdateInput();
-  if (CoopControllerID(p) != id) break;
-  SDL_Joystick* joy = controllers[p];
-  int na = SDL_min(SDL_GetNumJoystickAxes(joy),256), nb = SDL_min(SDL_GetNumJoystickButtons(joy),256), nh = SDL_min(SDL_GetNumJoystickHats(joy),256);
-  for (int y = 0; y < VISIBLE_HEIGHT; y++) SDL_memcpy(gScreenLookUpTable[y],backdrop+y*VISIBLE_WIDTH,VISIBLE_WIDTH);
-  int x = (VISIBLE_WIDTH-600)/2, y = 80;
-  CoopDrawBox(x,y,600,230,dark);
-  char line[80]; SDL_snprintf(line,sizeof(line),"P%d capture: %s",p+1,captions[a]);
-  CoopDrawText(x+12,y+14,line,light);
-  CoopDrawText(x+12,y+44,"escape cancels. space leaves this unbound.",light);
-  if (!calibrated)
+  if (CoopControllerID(p)!=id || gAbortGameFlag || GetNewSDLKeyState(SDL_SCANCODE_ESCAPE)) break;
+  Read(p,&now);
+  if (quiet<SETTLE_FRAMES)
   {
-   CoopDrawText(x+12,y+80,"release buttons. center sticks. then enter.",light);
-   if (GetNewSDLKeyState(SDL_SCANCODE_RETURN))
+   quiet=AtRest(&now,&rest) && !(have && BindingDown(p,found)) ? quiet+1 : 0; rest=now; // a stick held still is not let go
+   if (have && quiet==SETTLE_FRAMES)
    {
-    for (int i=0;i<na;i++) rest[i]=SDL_GetJoystickAxis(joy,i);
-    for (int i=0;i<nb;i++) buttons[i]=SDL_GetJoystickButton(joy,i);
-    for (int i=0;i<nh;i++) hats[i]=SDL_GetJoystickHat(joy,i);
-    calibrated=true;
+    gCoopProfiles[p].binding[a][0]=found; gCoopProfiles[p].binding[a][1]=(CoopBinding){0};
+    ClearInput(); return true;
    }
   }
-  else if (!captured)
-  {
-   CoopDrawText(x+12,y+80,"press one button or move one axis fully.",light);
-   for (int i=0;i<nb && !captured;i++)
-   {
-    bool down=SDL_GetJoystickButton(joy,i);
-    if (down && !buttons[i]) { binding=(CoopBinding){COOP_RAW_BUTTON,i,0,0}; captured=true; }
-    buttons[i]=down;
-   }
-   for (int i=0;i<nh && !captured;i++)
-   {
-    int hat=SDL_GetJoystickHat(joy,i);
-    int dirs[]={SDL_HAT_UP,SDL_HAT_DOWN,SDL_HAT_LEFT,SDL_HAT_RIGHT};
-    for (int d=0;d<4 && !captured;d++)
-     if ((hat & dirs[d]) && !(hats[i] & dirs[d])) { binding=(CoopBinding){COOP_RAW_HAT,i,dirs[d],0}; captured=true; }
-    hats[i]=hat;
-   }
-   for (int i=0;i<na && !captured;i++)
-   {
-    int delta=(int)SDL_GetJoystickAxis(joy,i)-rest[i];
-    if (abs(delta)>22000) { binding=(CoopBinding){COOP_RAW_AXIS,i,delta>0 ? 1 : -1,rest[i]}; captured=true; }
-   }
-  }
-  else
-  {
-   BindingName(binding,line,sizeof(line));
-   CoopDrawText(x+12,y+80,line,light);
-   CoopDrawText(x+12,y+110,"release it. enter accepts. backspace retries.",light);
-   if (GetNewSDLKeyState(SDL_SCANCODE_BACKSPACE)) calibrated=captured=false;
-   if (GetNewSDLKeyState(SDL_SCANCODE_RETURN) && !BindingDown(p,binding))
-   {
-    gCoopProfiles[p].binding[a][0]=binding;
-    gCoopProfiles[p].binding[a][1]=(CoopBinding){0};
-    free(backdrop); ClearInput(); return true;
-   }
-  }
-  PresentIndexedFramebuffer(); SDL_Delay(16);
-  if (GetNewSDLKeyState(SDL_SCANCODE_ESCAPE)) break;
-  if (GetNewSDLKeyState(SDL_SCANCODE_SPACE))
-  {
-   SDL_memset(gCoopProfiles[p].binding[a],0,sizeof(gCoopProfiles[p].binding[a]));
-   free(backdrop); ClearInput(); return true;
-  }
+  else if (FindNew(&now,&rest,&found)) { have=true; quiet=0; rest=now; frames=0; }
+  CoopDrawButtons(row,p,a,have ? "let go" : quiet<SETTLE_FRAMES ? "let everything go" : "press a button or move a stick");
+  ShowFrame();
  }
- free(backdrop); ClearInput(); return false;
+ ClearInput(); return false;
 }
-static void CycleDevice(int p, int direction)
+// With two controllers this swaps them. With more, each press gives the next pair, so every controller gets its turn.
+static void NextPair(void)
 {
  int count; SDL_JoystickID* ids=SDL_GetJoysticks(&count);
- int current=-1;
- for (int i=0;i<count;i++) if (ids[i]==CoopControllerID(p)) current=i;
- for (int step=1;step<=count;step++)
+ int a=-1,b=-1;
+ for (int i=0;i<count;i++) { if (ids[i]==CoopControllerID(0)) a=i; if (ids[i]==CoopControllerID(1)) b=i; }
+ bool other=count>=2 && a>=0 && b>=0;
+ if (other)
  {
-  int index=(current+direction*step+count*2)%count;
-  if (ids[index] == CoopControllerID(p^1))
-  {
-   SDL_JoystickID mine=CoopControllerID(p), other=CoopControllerID(p^1);
-   CoopAssignController(p,0); CoopAssignController(p^1,0);
-   CoopAssignController(p,other); CoopAssignController(p^1,mine);
-   break;
-  }
-  CoopAssignController(p,ids[index]); break;
+  int pair=a*count+b;
+  do pair=(pair+1)%(count*count); while (pair/count==pair%count);
+  CoopAssignController(0,0); CoopAssignController(1,0);
+  CoopAssignController(0,ids[pair/count]); CoopAssignController(1,ids[pair%count]);
  }
- SDL_free(ids); TryOpenGamepad(false); CoopRequireReady(); ClearInput();
+ SDL_free(ids);
+ if (other) { TryOpenGamepad(false); CoopRequireReady(); ClearInput(); }
+}
+// The co-op shoots with X or the right trigger, but in a menu everybody presses the bottom button, and the right one to go back.
+static bool MenuButton(SDL_GamepadButton button, bool held[2])
+{
+ bool pressed=false;
+ for (int p=0;p<2;p++)
+ {
+  SDL_Gamepad* pad=GetPlayerGamepad(p); bool down=pad && SDL_GetGamepadButton(pad,button);
+  pressed|=down && !held[p]; held[p]=down;
+ }
+ return pressed;
+}
+// Start is called options on a PS4 controller. Two different ones: just start.
+static const char* Hint(bool goOn)
+{
+ static char text[80]; char names[2][48];
+ for (int p=0;p<2;p++) CoopBindingName(p,COOP_PAUSE,names[p],sizeof(names[p]));
+ const char* name=ProfileUsable(0) && ProfileUsable(1) && SDL_strcmp(names[0],names[1])==0 ? names[0] : "start";
+ SDL_snprintf(text,sizeof(text),goOn ? "%s goes on with the game" : "both press %s to play",name);
+ return text;
 }
 void CoopSetupScreen(bool required)
 {
  CoopProfile previous[2]; SDL_memcpy(previous,gCoopProfiles,sizeof(previous));
- SDL_JoystickID previousIDs[2]={CoopControllerID(0),CoopControllerID(1)};
- bool previousReady[2]={ready[0],ready[1]};
- Byte light,dark; CoopPaletteColors(&light,&dark);
- Byte* backdrop=malloc((size_t)VISIBLE_WIDTH*VISIBLE_HEIGHT);
- if (!backdrop) { gAbortGameFlag=true; return; }
- for (int y=0;y<VISIBLE_HEIGHT;y++) SDL_memcpy(backdrop+y*VISIBLE_WIDTH,gScreenLookUpTable[y],VISIBLE_WIDTH);
  bool wasPaused=gIsGamePaused;
- gIsGamePaused=true; PauseAllChannels(true); ClearInput();
- int row=0, action=-1, player=0;
- bool done=false;
- const char* message="each player presses start to play";
+ CoopMenuOpen(); gIsGamePaused=true; PauseAllChannels(true); ClearInput();
+ enum { DONE_ROW=COOP_ACTIONS+2 };
+ int row=0, buttonRow=0, player=0;
+ bool done=false, buttons=false, quitAsked=false, southHeld[2]={true,true}, eastHeld[2]={true,true};
+ const char* message=NULL;
  while (!done && !gAbortGameFlag)
  {
-  bool pressed=false;
+  bool started=false;
   UpdateInput();
   bool up=GetNewNeedState(kNeed_UIUp), down=GetNewNeedState(kNeed_UIDown);
-  bool confirm=GetNewNeedState(kNeed_UIConfirm);
-  if (up) row=(row+10)%11;
-  if (down) row=(row+1)%11;
-  for (int p=0;p<2;p++)
-   if (gPlayerInputs[p].pressed[kNeed_UIPause] && ProfileUsable(p)) ready[p]=pressed=true;
-  // Nobody on a couch looks for a menu row: the last player's start goes on with the game. Every change takes the readiness back first.
-  if (pressed && !CoopControllersNeedSetup())
+  bool left=GetNewNeedState(kNeed_UILeft), right=GetNewNeedState(kNeed_UIRight);
+  bool escape=GetNewSDLKeyState(SDL_SCANCODE_ESCAPE); // it is also player 1's pause key, but here it goes back
+  bool south=MenuButton(SDL_GAMEPAD_BUTTON_SOUTH,southHeld), back=MenuButton(SDL_GAMEPAD_BUTTON_EAST,eastHeld) || escape;
+  bool confirm=GetNewNeedState(kNeed_UIConfirm) || south;
+  if (up || down || left || right || back) { message=NULL; quitAsked=false; }
+  if (!buttons)
   {
-   if (SDL_memcmp(previous,gCoopProfiles,sizeof(previous))==0 || CoopSaveBindings()) { done=true; confirm=false; }
-   else message="could not save bindings. retry or cancel.";
-  }
-  if (!done && (GetNewNeedState(kNeed_UILeft) || GetNewNeedState(kNeed_UIRight)))
-  {
-   if (row<2) CycleDevice(row,GetNewNeedState(kNeed_UILeft) ? -1 : 1);
-   else if (row==8 || row==9) { player=row-8; action=((action<0 ? 0 : action)+(GetNewNeedState(kNeed_UILeft) ? -1 : 1)+COOP_ACTIONS)%COOP_ACTIONS; }
-  }
-  if (confirm)
-  {
-   if (row<2) CycleDevice(row,1);
-   else if (row<4)
+   if (up) row=(row+COOP_ROWS-1)%COOP_ROWS;
+   if (down) row=(row+1)%COOP_ROWS;
+   for (int p=0;p<2;p++)
+    if (gPlayerInputs[p].pressed[kNeed_UIPause] && !(p==0 && escape) && ProfileUsable(p)) ready[p]=started=true;
+   // Nobody on a couch looks for a menu row: the last player's start goes on with the game. Every change takes the readiness back first.
+   if (started) confirm=false;
+   if ((started || back || (confirm && row==COOP_ROW_PLAY)) && !CoopControllersNeedSetup())
    {
-    int p=row-2; CoopProfile backup=gCoopProfiles[p]; SDL_JoystickID id=CoopControllerID(p);
-    ready[p]=false;
-    for (int a=0;a<COOP_ACTIONS;a++)
-     if (!Capture(p,a,light,dark)) { gCoopProfiles[p]=backup; break; }
-    if (CoopControllerID(p)!=id) SDL_memset(gCoopProfiles[p].binding,0,sizeof(gCoopProfiles[p].binding));
+    if (SDL_memcmp(previous,gCoopProfiles,sizeof(previous))==0 || CoopSaveBindings()) done=true;
+    else message="could not save the buttons";
    }
-   else if (row<6) { CoopResetBindings(row-4); CoopRequireReady(); }
-   else if (row==6)
-   {
-    if (CoopControllersNeedSetup()) message="connect. configure. each player presses start.";
-    else if (!CoopSaveBindings()) message="could not save bindings. retry or cancel.";
-    else done=true;
-   }
-   else if (row==7)
-   {
-    // Restore only still-connected identities. Never silently move the survivor.
-    for (int p=0;p<2;p++) CoopAssignController(p,0);
-    for (int p=0;p<2;p++)
-    {
-     if (previousIDs[p] && SDL_GetJoystickNameForID(previousIDs[p])) CoopAssignController(p,previousIDs[p]);
-     gCoopProfiles[p]=previous[p]; ready[p]=previousReady[p] && CoopControllerID(p)==previousIDs[p];
-    }
-    TryOpenGamepad(false);
-    if (!required && !CoopControllersNeedSetup()) done=true;
-    else message="changes cancelled. both players must be ready.";
-   }
-   else if (row==8 || row==9)
-   {
-    player=row-8; if (action<0) action=0;
-    Capture(player,action,light,dark); CoopRequireReady();
-   }
-   else { gAbortGameFlag=true; done=true; }
-   ClearInput();
+   else if (confirm && row==COOP_ROW_PLAY) message=NULL; // the hint says what is missing
+   else if (confirm && row==COOP_ROW_SWAP) { NextPair(); message=NULL; for (int p=0;p<2;p++) southHeld[p]=eastHeld[p]=true; } // the held button changes hands too
+   else if (confirm && row==COOP_ROW_BUTTONS) { buttons=true; message=NULL; }
+   else if (confirm && row==COOP_ROW_QUIT) { if (quitAsked) gAbortGameFlag=done=true; quitAsked=true; } // a co-op game cannot be saved
   }
-  for (int y=0;y<VISIBLE_HEIGHT;y++) SDL_memcpy(gScreenLookUpTable[y],backdrop+y*VISIBLE_WIDTH,VISIBLE_WIDTH);
-  int x=(VISIBLE_WIDTH-620)/2,y=40;
-  CoopDrawBox(x,y,620,380,dark);
-  CoopDrawText(x+12,y+12,"COUCH CO OP SETUP",light);
-  CoopDrawBox(x+2,y+40+row*24,3,12,light);
-  for (int p=0;p<2;p++)
+  else
   {
-   char line[80]; const char* name=controllers[p] ? SDL_GetJoystickName(controllers[p]) : "disconnected";
-   SDL_snprintf(line,sizeof(line),"%sP%d %.38s %s",row==p ? "> " : "  ",p+1,name ? name : "unknown",ready[p] ? "ready" : controllers[p] ? "press start" : "waiting");
-   CoopDrawText(x+10,y+40+p*24,line,light);
+   if (up) buttonRow=buttonRow>=COOP_ACTIONS ? COOP_ACTIONS-1 : (buttonRow+DONE_ROW)%(DONE_ROW+1);
+   if (down) buttonRow=buttonRow>=COOP_ACTIONS ? 0 : buttonRow+1==COOP_ACTIONS ? DONE_ROW : buttonRow+1;
+   if ((left || right) && buttonRow<COOP_ACTIONS) player^=1;
+   else if (left && buttonRow>COOP_ACTIONS) buttonRow--;
+   else if (right && buttonRow>=COOP_ACTIONS && buttonRow<DONE_ROW) buttonRow++;
+   if (back || GetNewNeedState(kNeed_UIPause) || (confirm && buttonRow==DONE_ROW)) { buttons=false; buttonRow=0; message=NULL; ClearInput(); }
+   else if (confirm)
+   {
+    CoopProfile old=gCoopProfiles[player]; SDL_JoystickID id=CoopControllerID(player); bool changed=id!=0;
+    if (id && buttonRow==COOP_ACTIONS+1) CoopResetBindings(player);
+    else if (buttonRow<COOP_ACTIONS) changed=Capture(player,buttonRow,buttonRow);
+    else for (int a=0;a<COOP_ACTIONS && changed;a++) changed=Capture(player,a,buttonRow);
+    // Gone on the way: its layout stays whole for when it comes back. Another controller in its place has brought its own.
+    if (!changed && (CoopControllerID(player)==id || !CoopControllerID(player))) gCoopProfiles[player]=old;
+    message=!id ? "no controller" : changed ? "changed" : "not changed";
+    if (changed) CoopRequireReady();
+    for (int p=0;p<2;p++) southHeld[p]=eastHeld[p]=true;
+   }
   }
-  const char* labels[]={"configure P1 all controls","configure P2 all controls","reset P1 defaults","reset P2 defaults","save and resume","cancel changes"};
-  for (int i=0;i<6;i++)
-  {
-   char line[80]; SDL_snprintf(line,sizeof(line),"%s%s",row==i+2 ? "> " : "  ",labels[i]);
-   CoopDrawText(x+10,y+88+i*24,line,light);
-  }
-  for (int p=0;p<2;p++)
-  {
-   char line[100], binding[48];
-   BindingName(gCoopProfiles[p].binding[action<0 ? 0 : action][0],binding,sizeof(binding));
-   SDL_snprintf(line,sizeof(line),"  P%d %s: %s",p+1,captions[action<0 ? 0 : action],binding);
-   CoopDrawText(x+10,y+232+p*24,line,light);
-  }
-  CoopDrawText(x+10,y+280,row==10 ? "> quit campaign" : "  quit campaign",light);
-  CoopDrawText(x+10,y+310,"arrows select or edit action. enter confirms.",light);
-  CoopDrawText(x+10,y+340,message,light);
-  PresentIndexedFramebuffer(); SDL_Delay(16);
+  if (buttons) CoopDrawButtons(buttonRow,player,-1,message ? message : buttonRow<COOP_ACTIONS || buttonRow==DONE_ROW ? "left or right: the other player" : player ? "for player 2" : "for player 1");
+  else CoopDrawMenu(!required && !CoopControllersNeedSetup(),row,quitAsked,message ? message : Hint(!CoopControllersNeedSetup()));
+  ShowFrame();
  }
- for (int y=0;y<VISIBLE_HEIGHT;y++) SDL_memcpy(gScreenLookUpTable[y],backdrop+y*VISIBLE_WIDTH,VISIBLE_WIDTH);
- free(backdrop); gIsGamePaused=wasPaused; PauseAllChannels(wasPaused); ClearInput();
+ CoopMenuClose(); gIsGamePaused=wasPaused; PauseAllChannels(wasPaused); ClearInput();
 }
 bool CoopControllerGate(void)
 {

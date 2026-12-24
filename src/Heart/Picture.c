@@ -14,6 +14,8 @@
 #include "misc.h"
 #include "externs.h"
 #include "tga.h"
+#include "coop.h"
+#include "coopmenu.h"
 
 /****************************/
 /*    CONSTANTS             */
@@ -130,5 +132,6 @@ void LoadBorderImage(void)
 	}
 
 	LoadImage(path, flags);
+	if (gCoopEnabled) CoopKeepStone();
 }
 

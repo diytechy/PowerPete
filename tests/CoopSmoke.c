@@ -34,6 +34,7 @@ static int scriptStep;
 static SDL_JoystickID testIDs[2];
 static SDL_Joystick* sticks[2];
 static int failures;
+static void PressInMenu(void);
 static void Check(bool success, const char* label)
 {
  if (!success)
@@ -45,6 +46,24 @@ static void Check(bool success, const char* label)
  }
  fprintf(stderr, "PASS: %s\n", label);
 }
+static void AttachTestController(int p)
+{
+ SDL_VirtualJoystickDesc desc;
+ SDL_zero(desc);
+ SDL_INIT_INTERFACE(&desc);
+ desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+ desc.naxes = SDL_GAMEPAD_AXIS_COUNT;
+ desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
+ desc.axis_mask = (1U << SDL_GAMEPAD_AXIS_COUNT) - 1;
+ desc.button_mask = (1U << SDL_GAMEPAD_BUTTON_COUNT) - 1;
+ desc.name = p == 0 ? "Coop smoke P1" : "Coop smoke P2";
+ testIDs[p] = SDL_AttachVirtualJoystick(&desc);
+ Check(testIDs[p] != 0, "attach virtual SDL gamepad");
+ sticks[p] = SDL_OpenJoystick(testIDs[p]);
+ Check(sticks[p] != NULL, "open virtual joystick");
+ SDL_SetJoystickVirtualAxis(sticks[p], SDL_GAMEPAD_AXIS_LEFT_TRIGGER, -32768);
+ SDL_SetJoystickVirtualAxis(sticks[p], SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, -32768);
+}
 void CoopAttachTestControllers(void)
 {
  SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
@@ -52,24 +71,7 @@ void CoopAttachTestControllers(void)
  SDL_JoystickID* existing = SDL_GetGamepads(&count);
  SDL_free(existing);
  Check(count == 0, "test isolation (disconnect physical controllers for smoke tests)");
- for (int p = 0; p < 2; p++)
- {
-  SDL_VirtualJoystickDesc desc;
-  SDL_zero(desc);
-  SDL_INIT_INTERFACE(&desc);
-  desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
-  desc.naxes = SDL_GAMEPAD_AXIS_COUNT;
-  desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
-  desc.axis_mask = (1U << SDL_GAMEPAD_AXIS_COUNT) - 1;
-  desc.button_mask = (1U << SDL_GAMEPAD_BUTTON_COUNT) - 1;
-  desc.name = p == 0 ? "Coop smoke P1" : "Coop smoke P2";
-  testIDs[p] = SDL_AttachVirtualJoystick(&desc);
-  Check(testIDs[p] != 0, "attach virtual SDL gamepad");
-  sticks[p] = SDL_OpenJoystick(testIDs[p]);
-  Check(sticks[p] != NULL, "open virtual joystick");
-  SDL_SetJoystickVirtualAxis(sticks[p], SDL_GAMEPAD_AXIS_LEFT_TRIGGER, -32768);
-  SDL_SetJoystickVirtualAxis(sticks[p], SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, -32768);
- }
+ for (int p = 0; p < 2; p++) AttachTestController(p);
 }
 // Test-only bridge: keyboard F5/F6 operate the two virtual Start buttons;
 // F7 presses virtual P1 shoot and F8 moves its raw X axis. UI capture still
@@ -79,6 +81,7 @@ void CoopSetupSmokeInput(void)
  if (gCoopSetupScript)
  {
   scriptStep++;
+  if (gCoopSetupScript==5) { PressInMenu(); SDL_UpdateJoysticks(); return; }
   bool first=scriptStep>=5 && scriptStep<8, later=scriptStep>=20 && scriptStep<23, last=scriptStep>=30 && scriptStep<33;
   SDL_SetJoystickVirtualButton(sticks[0],SDL_GAMEPAD_BUTTON_START,gCoopSetupScript==3 ? false : gCoopSetupScript==2 ? first || later : gCoopSetupScript==4 ? first || last : first);
   SDL_SetJoystickVirtualButton(sticks[1],SDL_GAMEPAD_BUTTON_START,gCoopSetupScript==3 ? first : gCoopSetupScript!=2 && later);
@@ -295,21 +298,26 @@ static void CheckUnmappedDevice(void)
  CoopResetBindings(1); SDL_UpdateJoysticks(); UpdateInput();
 }
 
-// With COOP_PICTURES set to a folder, a picture of every area with both players side by side, to look at by eye.
-static void TakePicture(int scene, int area, const char* what)
+static void SavePicture(const char* name)
 {
  const char* folder=SDL_getenv("COOP_PICTURES");
  if (!folder) return;
- ObjNode* a=gCoopPlayers[0].gMyNodePtr; ObjNode* b=gCoopPlayers[1].gMyNodePtr;
- long x=b->X.L, oldX=b->OldX.L; b->X.Int=a->X.Int+40; b->OldX=b->X;
- SortObjectsByY(); DrawObjects(); DisplayPlayfield(); CoopDrawOverlay();
  SDL_Surface* s=SDL_CreateSurface(VISIBLE_WIDTH,VISIBLE_HEIGHT,SDL_PIXELFORMAT_RGB24);
  for (int j=0;j<VISIBLE_HEIGHT;j++) for (int i=0;i<VISIBLE_WIDTH;i++)
  {
   RGBColor c=gGamePalette.baseColors[gScreenLookUpTable[j][i]];
   Byte* to=(Byte*)s->pixels+j*s->pitch+i*3; to[0]=c.red>>8; to[1]=c.green>>8; to[2]=c.blue>>8;
  }
- char path[512]; SDL_snprintf(path,sizeof(path),"%s/%d-%d%s.bmp",folder,scene,area,what); SDL_SaveBMP(s,path); SDL_DestroySurface(s);
+ char path[512]; SDL_snprintf(path,sizeof(path),"%s/%s.bmp",folder,name); SDL_SaveBMP(s,path); SDL_DestroySurface(s);
+}
+// With COOP_PICTURES set to a folder, a picture of every area with both players side by side, to look at by eye.
+static void TakePicture(int scene, int area, const char* what)
+{
+ if (!SDL_getenv("COOP_PICTURES")) return;
+ ObjNode* a=gCoopPlayers[0].gMyNodePtr; ObjNode* b=gCoopPlayers[1].gMyNodePtr;
+ long x=b->X.L, oldX=b->OldX.L; b->X.Int=a->X.Int+40; b->OldX=b->X;
+ SortObjectsByY(); DrawObjects(); DisplayPlayfield(); CoopDrawOverlay();
+ char name[64]; SDL_snprintf(name,sizeof(name),"%d-%d%s",scene,area,what); SavePicture(name);
  EraseObjects(); b->X.L=x; b->OldX.L=oldX;
 }
 // How the frame both players are drawn from comes out: the pixels that are more green, or more blue, than anything else.
@@ -437,6 +445,119 @@ static bool SetupGoesOn(int script)
  ResetInput(); gFrames=frames;
  return goesOn;
 }
+// The menu as somebody on the couch uses it: one button after the other on a controller, each held for a moment and let go.
+// Player 2 here is a third controller, one SDL does not know; its stick stays pushed into the next step.
+enum { NOTHING=-1, UNPLUG=-2, STICK_UP=100, STICK_DOWN, STICK_LEFT, STICK_RIGHT };
+typedef struct Press { int player, button; const char* picture; } Press;
+#define PRESS(p,b) {(p),(b),NULL}
+#define THE_END {-1,0,NULL}
+static const Press* presses; // to THE_END
+static SDL_JoystickID thirdID;
+static SDL_Joystick* third;
+static void PlugThird(void)
+{
+ SDL_VirtualJoystickDesc desc; SDL_zero(desc); SDL_INIT_INTERFACE(&desc);
+ desc.type=SDL_JOYSTICK_TYPE_UNKNOWN; desc.naxes=2; desc.nbuttons=12; desc.name="Unknown third pad";
+ thirdID=SDL_AttachVirtualJoystick(&desc); third=SDL_OpenJoystick(thirdID); SDL_UpdateJoysticks();
+}
+static void Unplug(int player)
+{
+ SDL_CloseJoystick(player==2 ? third : sticks[player]); SDL_DetachVirtualJoystick(player==2 ? thirdID : testIDs[player]);
+ if (player==2) third=NULL; else sticks[player]=NULL;
+}
+static void PressInMenu(void)
+{
+ enum { EVERY=30, FROM=12, TO=18, HOLD=24 }; // what is held as the menu opens does not count
+ int at=(scriptStep-1)/EVERY, inside=(scriptStep-1)%EVERY;
+ for (int i=0;i<at;i++) if (presses[i].player<0) { gAbortGameFlag=true; return; } // it did not close by itself
+ if (presses[at].player<0) return;
+ int player=presses[at].player, button=presses[at].button;
+ if (inside==FROM-1 && presses[at].picture) SavePicture(presses[at].picture);
+ if (third) for (int axis=0;axis<2;axis++) SDL_SetJoystickVirtualAxis(third,axis,0);
+ if (at && presses[at-1].button>=STICK_UP && inside<HOLD) { button=presses[at-1].button; inside=FROM; }
+ if (button==UNPLUG) { if (inside==FROM) Unplug(player); }
+ else if (button>=STICK_UP) { if (inside>=FROM) SDL_SetJoystickVirtualAxis(third,button<STICK_LEFT ? 1 : 0,button==STICK_UP || button==STICK_LEFT ? -32768 : 32767); }
+ else if (button>=0) SDL_SetJoystickVirtualButton(player==2 ? third : sticks[player],button,inside>=FROM && inside<TO);
+}
+static bool WalkMenu(const Press* list, bool required)
+{
+ presses=list; scriptStep=0; gCoopSetupScript=5; gAbortGameFlag=false;
+ CoopSetupScreen(required);
+ gCoopSetupScript=0;
+ bool goesOn=!gAbortGameFlag; gAbortGameFlag=false;
+ for (int p=0;p<2;p++) for (int b=0;b<SDL_GAMEPAD_BUTTON_COUNT;b++) if (sticks[p]) SDL_SetJoystickVirtualButton(sticks[p],b,false);
+ if (sticks[1]) ResetInput();
+ return goesOn;
+}
+static void CheckMenu(void)
+{
+ enum { UP=SDL_GAMEPAD_BUTTON_DPAD_UP, DOWN=SDL_GAMEPAD_BUTTON_DPAD_DOWN, LEFT=SDL_GAMEPAD_BUTTON_DPAD_LEFT, RIGHT=SDL_GAMEPAD_BUTTON_DPAD_RIGHT,
+  OK=SDL_GAMEPAD_BUTTON_SOUTH, BACK=SDL_GAMEPAD_BUTTON_EAST, TOP=SDL_GAMEPAD_BUTTON_NORTH, START=SDL_GAMEPAD_BUTTON_START };
+ CoopProfile old[2]; SDL_memcpy(old,gCoopProfiles,sizeof(old));
+ SDL_JoystickID one=CoopControllerID(0), two=CoopControllerID(1);
+ CoopRequireReady();
+ const Press start[]={{0,START,"menu-start"},{1,START,"menu-one-ready"},THE_END};
+ Check(WalkMenu(start,true) && !CoopControllersNeedSetup(),"menu: both press start and the game goes on");
+ const Press play[]={{1,OK,"menu-paused"},THE_END};
+ Check(WalkMenu(play,false),"menu: opened during play, the bottom button on play goes on");
+ const Press back[]={PRESS(0,DOWN),PRESS(0,BACK),THE_END};
+ Check(WalkMenu(back,false),"menu: opened during play, the right button goes back to the game");
+ const Press once[]={PRESS(0,UP),PRESS(0,OK),{1,DOWN,"menu-quit"},PRESS(1,OK),THE_END};
+ Check(WalkMenu(once,false) && CoopControllerID(0)==one,"menu: quit asks first, and moving on forgets it");
+ const Press quit[]={PRESS(0,UP),PRESS(0,OK),PRESS(0,OK),THE_END};
+ Check(!WalkMenu(quit,false) && scriptStep<3*30,"menu: quit pressed twice ends the game");
+ const Press swap[]={PRESS(0,DOWN),PRESS(0,OK),PRESS(0,START),PRESS(1,START),THE_END};
+ Check(WalkMenu(swap,false) && CoopControllerID(0)==two && CoopControllerID(1)==one,"menu: swap controllers changes the players, and both press start again");
+ Check(WalkMenu(swap,false) && CoopControllerID(0)==one && CoopControllerID(1)==two,"menu: and swaps them back");
+ // Player 2's shooting goes to the top button: down to the row, right to the column, choose, then press the new one.
+ const Press change[]={PRESS(0,DOWN),PRESS(0,DOWN),PRESS(0,OK),{0,DOWN,"menu-buttons"},PRESS(0,DOWN),PRESS(0,DOWN),PRESS(0,DOWN),PRESS(0,DOWN),PRESS(0,DOWN),PRESS(0,DOWN),PRESS(0,DOWN),PRESS(0,RIGHT),PRESS(0,OK),{1,TOP,"menu-press-it"},{0,BACK,"menu-changed"},PRESS(0,BACK),PRESS(0,START),PRESS(1,START),THE_END};
+ Check(WalkMenu(change,false),"menu: a button is changed without a keyboard");
+ CoopBinding shoot=gCoopProfiles[1].binding[COOP_SHOOT][0];
+ Check(shoot.type==COOP_PAD_BUTTON && shoot.id==TOP && !gCoopProfiles[1].binding[COOP_SHOOT][1].type,"menu: player 2 shoots with the top button now");
+ Check(SDL_memcmp(&old[0],&gCoopProfiles[0],sizeof(old[0]))==0,"menu: player 1's buttons are untouched");
+ CoopProfile changed[2]; SDL_memcpy(changed,gCoopProfiles,sizeof(changed)); CoopTestReloadBindings();
+ Check(SDL_memcmp(&changed[1],&gCoopProfiles[1],sizeof(changed[1]))==0,"menu: and it is saved");
+ const Press normal[]={PRESS(1,DOWN),PRESS(1,DOWN),PRESS(1,OK),PRESS(1,RIGHT),PRESS(1,UP),PRESS(1,LEFT),{1,OK,"menu-normal"},PRESS(1,RIGHT),PRESS(1,OK),PRESS(0,START),PRESS(1,START),THE_END};
+ CoopTestReady(0); CoopTestReady(1);
+ Check(WalkMenu(normal,false),"menu: and the game goes on");
+ Check(gCoopProfiles[1].binding[COOP_SHOOT][0].type==old[1].binding[COOP_SHOOT][0].type && gCoopProfiles[1].binding[COOP_SHOOT][0].id==old[1].binding[COOP_SHOOT][0].id,"menu: normal buttons brings player 2's back");
+ SDL_memcpy(gCoopProfiles,old,sizeof(old)); CoopSaveBindings(); CoopTestReady(0); CoopTestReady(1);
+
+ // Three controllers, and the third is one SDL does not know: player 1 gives it to player 2 and all its buttons are set.
+ PlugThird();
+#define TO_SET_THEM_ALL PRESS(0,DOWN),PRESS(0,OK),PRESS(0,RIGHT),PRESS(0,UP),PRESS(0,LEFT),PRESS(0,LEFT),PRESS(0,OK),PRESS(0,NOTHING)
+#define SET(b) PRESS(2,b),PRESS(0,NOTHING)
+#define PUSH(b) SET(b),PRESS(0,NOTHING)
+ const Press all[]={PRESS(0,DOWN),PRESS(0,OK),TO_SET_THEM_ALL,PUSH(STICK_UP),PUSH(STICK_DOWN),PUSH(STICK_LEFT),PUSH(STICK_RIGHT),SET(0),SET(1),SET(2),SET(3),SET(4),SET(5),SET(6),SET(7),SET(8),
+  {0,RIGHT,"menu-all-set"},PRESS(0,RIGHT),PRESS(0,OK),PRESS(0,START),PRESS(2,8),THE_END};
+ Check(WalkMenu(all,false) && CoopControllerID(0)==one && CoopControllerID(1)==thirdID,"menu: swap controllers also reaches a third one, and it can play once its buttons are set");
+ bool right=true;
+ for (int a=0;a<COOP_ACTIONS;a++)
+ {
+  CoopBinding b=gCoopProfiles[1].binding[a][0];
+  right&=a<4 ? b.type==COOP_RAW_AXIS && b.id==(a<2) && b.direction==(a%2 ? 1 : -1) && b.rest==0 : b.type==COOP_RAW_BUTTON && b.id==a-4;
+ }
+ Check(right,"menu: a stick that stays pushed is one action, and letting it go is not the next one");
+ // It is unplugged while its buttons are being set: the free controller takes its place, with its own layout.
+ CoopTestReady(0); CoopTestReady(1);
+ const Press gone[]={PRESS(0,DOWN),TO_SET_THEM_ALL,SET(9),SET(10),PRESS(2,UNPLUG),PRESS(0,NOTHING),PRESS(0,BACK),PRESS(0,START),PRESS(1,START),THE_END};
+ Check(WalkMenu(gone,false),"menu: a controller that goes away while its buttons are set does not stop the game for good");
+ Check(CoopControllerID(1)==two && SDL_memcmp(&gCoopProfiles[1],&old[1],sizeof(old[1]))==0,"menu: and the one that takes its place has its own buttons");
+ // Only two, and player 2's goes away half way: the old buttons are whole when it comes back.
+ CoopTestReady(0); CoopTestReady(1);
+ { const Press half[]={PRESS(0,DOWN),TO_SET_THEM_ALL,PRESS(1,TOP),PRESS(0,NOTHING),PRESS(1,TOP),PRESS(0,NOTHING),PRESS(1,UNPLUG),{0,NOTHING,"menu-gone"},PRESS(0,NOTHING),THE_END};
+  Check(!WalkMenu(half,false) && !CoopControllerID(1),"menu: with one controller the menu stays"); }
+ Check(SDL_memcmp(&gCoopProfiles[1],&old[1],sizeof(old[1]))==0,"menu: buttons set only half way are forgotten");
+ AttachTestController(1); SDL_UpdateJoysticks(); UpdateInput(); CoopTestReady(0); CoopTestReady(1);
+ Check(CoopControllerID(0)==one && CoopControllerID(1)==testIDs[1] && !CoopControllersNeedSetup(),"menu: it comes back as player 2 and plays on");
+ // The players' boxes: full, hurt, with another weapon, waiting for a spare life, out for good.
+ PlayerState state[2]; SDL_memcpy(state,gCoopPlayers,sizeof(state)); int lives=gNumLives;
+ DrawObjects(); DisplayPlayfield(); CoopDrawOverlay(); SavePicture("status-full");
+ gCoopPlayers[1].gMyHealth=1; gCoopPlayers[0].weapons[gCoopPlayers[0].gCurrentWeaponIndex].life=7; CoopDrawOverlay(); SavePicture("status-hurt");
+ gCoopPlayers[0].doneDead=true; gNumLives=2; CoopDrawOverlay(); SavePicture("status-wait");
+ gCoopPlayers[1].doneDead=true; gNumLives=1; CoopDrawOverlay(); SavePicture("status-out");
+ SDL_memcpy(gCoopPlayers,state,sizeof(state)); gNumLives=lives; EraseObjects();
+}
 static void CheckSetupScreen(void)
 {
  CoopRequireReady();
@@ -462,6 +583,8 @@ void CoopRunSmokeTests(void)
  gPlayerMode = ONE_PLAYER;
  gLoadOldGameFlag = false;
  gDemoMode = DEMO_MODE_OFF;
+ const char* view=SDL_getenv("COOP_VIEW"); // 0 to 2: the three sizes of the playfield
+ if (view && *view) { gGamePrefs.pfSize=(Byte)SDL_atoi(view); OnChangePlayfieldSize(); }
  InitGame();
  InitArea();
  gIsInGame = true;
@@ -477,6 +600,7 @@ void CoopRunSmokeTests(void)
  }
  CheckCoopBindings();
  CheckSetupScreen();
+ CheckMenu(); if (SDL_getenv("COOP_MENU_ONLY")) return;
  CheckDeadPartnerTether(0);
  CheckDeadPartnerTether(1);
  ResetInput();

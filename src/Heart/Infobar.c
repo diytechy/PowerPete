@@ -293,7 +293,7 @@ void ShowLives(void)
 
 void ShowWeaponIcon(void)
 {
-	if (gCoopEnabled && gCoopActivePlayer == 1) return;
+	if (gCoopEnabled && (gCoopActivePlayer == 1 || gGamePrefs.pfSize == PFSIZE_WIDE)) return;	// CoopDrawStatus
 	if (gCurrentWeaponType == NO_WEAPON)					// see if blank
 	{
 		EraseWeaponIcon();
@@ -342,7 +342,7 @@ Rect	r;
 
 void ShowWeaponLife(void)
 {
-	if (gCoopEnabled && gCoopActivePlayer == 1) return;
+	if (gCoopEnabled && (gCoopActivePlayer == 1 || gGamePrefs.pfSize == PFSIZE_WIDE)) return;	// CoopDrawStatus
 	if (gGamePrefs.pfSize != PFSIZE_SMALL)
 		PrintNum(gMyWeapons[gCurrentWeaponIndex].life,
 				 3,WEAPON_LIFE_Xf+gInfobarXAdjust,WEAPON_LIFE_Yf+gInfobarYAdjust);

@@ -20,9 +20,11 @@ bool CoopControllersNeedSetup(void);
 bool CoopControllerGate(void);
 void CoopSetupScreen(bool required);
 bool CoopSaveBindings(void);
-void CoopDrawText(int x, int y, const char* text, Byte color);
-void CoopDrawBox(int x, int y, int w, int h, Byte color);
-void CoopPaletteColors(Byte* light, Byte* dark);
+const char* CoopControllerName(int player); // NULL: none connected
+bool CoopPlayerReady(int player);
+bool CoopHasAllButtons(int player);
+const char* CoopActionName(int action);
+void CoopBindingName(int player, int action, char* text, size_t size);
 #ifdef COOP_SMOKE_TESTS
 void CoopTestReady(int player);
 void CoopTestPath(char* path, size_t size, const char* name);

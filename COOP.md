@@ -2,7 +2,8 @@
 
 > **In this fork** (branch `feature/two-player`, 2026-12-23): ShellScribe's co-op merged with this fork's own changes. It stays on this
 > branch until it has been played through by two people. On Windows 11 it builds, and `MightyMike.exe --coop-smoke` passes with this fork's
-> generous hits in it; a real pad and a person have not tried it here yet. On Windows the test writes its two files to `%TEMP%`.
+> generous hits in it. Two real controllers each moved their own player (2026-12-23); nobody has
+> played a level to its end here yet. On Windows the test writes its two files to `%TEMP%`.
 > To keep real controllers out of the test, set `SDL_XINPUT_ENABLED`, `SDL_JOYSTICK_HIDAPI`, `SDL_JOYSTICK_RAWINPUT`, `SDL_JOYSTICK_WGI`
 > and `SDL_JOYSTICK_DIRECTINPUT` to `0`.
 
@@ -28,16 +29,18 @@ acceptance of the continuation is still pending.
 - Right trigger or west face button (X on Xbox): shoot. Tap repeatedly for
   suction cups; automatic weapons fire while held, matching the original game.
 - Shoulder buttons: previous/next weapon. East face button also selects next.
-- North face button or Back: bunny radar. Start: pause/quit dialog.
+- North face button or Back: bunny radar. Start: the menu.
 - Two distinct devices are required. The first two detected devices are initially
-  assigned P1/P2. Setup shows their names; selecting a device row cycles available
-  devices, or swaps the two assignments. A disconnect never migrates the other
+  assigned P1/P2. The menu shows their names; `swap controllers` swaps the two, and
+  with more than two connected it goes through every pair. A disconnect never migrates the other
   controller into the missing player's slot. Reconnection/reassignment requires
   readiness before simulation resumes. P1 retains keyboard/mouse support.
 - Each player has separate co-op bindings, independent of single-player settings.
-  The compact top overlay shows separate health, selected weapon artwork, ammo,
-  `fallen`/`reviving`/`revived` status, and shared spare lives. The legacy border
-  still shows P1's weapon. A fallen player with no spare rejoins next level.
+  In the wide view each player's hearts, weapon and ammo sit at one end of the bar at
+  the bottom, P1 left and P2 right; `wait` stands for a player who comes back on a
+  spare life, `out` for one who has none left and rejoins next level. The bar's own
+  `Lives` are the shared spares. The two narrow views have no room there: the same
+  boxes are in the playfield's upper corners, and the border still shows P1's weapon.
 - Bunnies, keys, coins, score and spare lives are shared. Either player can collect
   the final bunny; both perform the exit animation.
 - While both players are alive, the camera follows their midpoint and a movement
@@ -58,39 +61,40 @@ their heads have the same colors. Turned into a frog, player 2 is a blue frog. T
 frames are the original ones: the greens are drawn as the nearest blues of the
 level's palette (`CoopSpriteColors` in `src/MeAndMo/Coop.c`).
 
-## Controller setup and calibration
+## The menu
 
-The first gameplay frame of a new game waits in setup until each player has pressed
+The first gameplay frame of a new game waits in the menu until each player has pressed
 Start (their assigned **pause** control); then the game goes on by itself. Later
-levels start without asking while both controllers stay connected. In setup, enemies
-and all gameplay timers remain frozen. During play, either player's pause control
-or keyboard **F1** opens setup. Disconnection opens it automatically before the
-next simulation step; held inputs are cleared and must be released before rearming.
-Setup also remains accessible from the radar and the original quit dialog via F1.
+levels start without asking while both controllers stay connected. During play, either
+player's Start (`options` on a PS4 controller: the menu uses the controller's own names)
+or keyboard **F1** opens it, and Start, the right face button or `play`
+goes back. Disconnection opens it automatically before the next simulation step; held
+inputs are cleared and must be released before rearming. Enemies and all gameplay
+timers are frozen meanwhile. It is also reachable from the radar and the original quit
+dialog via F1.
 
-Use keyboard arrows to select a row and Enter to activate it. Configured movement
-controls navigate, and shooting confirms. Device rows cycle/swap assignments.
-`configure P1/P2 all controls` walks through movement, four aim directions,
-shooting, previous/next weapon, radar, and pause. The two individual binding rows
-show the primary binding; Left/Right select an action and Enter remaps only it.
-Default mapped gamepads retain two alternatives for several actions; capturing
-an action replaces both alternatives with the captured input.
+It is drawn from what the game has (`src/Heart/CoopMenu.c`): the stone of the status bar,
+out of which it rises, and the letters of the settings screen, recolored. Those letters
+have no signs but `! ? . : @ ,`; the dash is drawn.
 
-For an unfamiliar or unmapped controller, use the keyboard for initial setup:
+Everything works from either controller: D-pad or stick to move, the bottom face button
+(or shoot) to choose, the right one to go back. On the keyboard: arrows, Enter, Escape.
 
-1. Select its player and start configuration. Release buttons, center sticks,
-   leave triggers at rest, then press Enter to measure neutral for that action.
-2. Press the intended button, move one stick axis fully, or press one hat/D-pad
-   direction. The screen displays the actual raw button/axis/hat number and axis
-   polarity/rest value. Release the control and press Enter to confirm it.
-3. Backspace retries capture; Escape cancels the entire all-controls wizard and
-   restores its previous bindings. Space leaves an action unbound. Separate aim
-   directions are optional; movement direction aims when no aim input is held.
-   Movement, shoot, both weapon selectors, radar, and pause must be bound to start.
-4. For N64-style controllers, capture the four C buttons as aim up/down/left/right.
-   Two aim buttons together aim diagonally. No N64 button numbering is assumed.
-5. Both players press their captured pause buttons. The changes are saved and the
-   game goes on.
+- **swap controllers:** both players press Start again afterwards.
+- **change buttons:** up and down choose the action, left and right the player. Choose,
+  let go, then press the new button or move the stick or trigger all the way. Nothing
+  for eight seconds, Escape, or a controller that goes away changes nothing. The new
+  one replaces both of the action's old ones.
+- **set them all** asks for every action in turn, for the player whose column was chosen
+  last; stopping on the way brings the old ones back. **normal buttons** goes back to SDL's
+  layout for the controller, or empties the layout of a controller SDL does not know.
+- **quit game** asks once more, because a co-op game cannot be saved.
+
+A controller SDL does not know starts with no buttons and says `buttons missing`: choose
+`set them all` with the other controller or the keyboard. For N64-style controllers, use
+the four C buttons to aim. Movement, shoot, both weapon selectors, radar and pause have
+to be set; without aim buttons the direction of movement aims. Changes are saved when
+both have pressed Start and the game goes on.
 
 Axis activation uses a one-third-range threshold relative to the captured neutral
 value; this handles asymmetric triggers and modest stick drift. Defaults rely on
@@ -99,10 +103,7 @@ an inferred layout or an automatically generated SDL database entry. No terminal
 commands or database editing are needed for calibration. A device not exposed by
 SDL at all still needs its OS connection/driver resolved.
 
-Reset restores SDL gamepad defaults for mapped devices, or clears an unmapped
-profile for recapture. **Cancel changes** restores the setup entry's bindings and
-still-connected assignments. It cannot bypass the missing-device/readiness gate.
-**Save and resume** persists a versioned co-op file in SDL's standard user
+The buttons are kept in a versioned co-op file in SDL's standard user
 preferences directory (`Pangea Software/MightyMike/coop-controls-v1.txt`), separate
 from legacy preferences. The last device GUID and bindings are retained for each
 player; a different device starts with its own defaults/capture. This is two
