@@ -1431,12 +1431,15 @@ long		method;
 	left	= PositiveModulo(gTweenedScrollX + gShakeyScreenOffsetX, PF_BUFFER_WIDTH);		// get PF buffer pixel coords to start @
 	top		= PositiveModulo(gTweenedScrollY + gShakeyScreenOffsetY, PF_BUFFER_HEIGHT);
 
-	if ((left+(PF_WINDOW_WIDTH-1)) > PF_BUFFER_WIDTH)		// see if 2 horiz segments
+	// Source port fix: these tests used to be one off. A view ending exactly one pixel past the end of the buffer
+	// counted as fitting, so its last line was read from behind the buffer, which now and then crashed the game.
+
+	if ((left+PF_WINDOW_WIDTH) > PF_BUFFER_WIDTH)			// see if 2 horiz segments
 	{
 
 						/* 2 HORIZ SEGMENTS */
 
-		if ((top+(PF_WINDOW_HEIGHT-1)) > PF_BUFFER_HEIGHT)	// see if 2 vertical segments
+		if ((top+PF_WINDOW_HEIGHT) > PF_BUFFER_HEIGHT)	// see if 2 vertical segments
 		{
 			method = 0;
 			numSegments = 4;
@@ -1470,7 +1473,7 @@ long		method;
 					/* ONLY 1 HORIZ SEGMENT */
 	else
 	{
-		if ((top+(PF_WINDOW_HEIGHT-1)) > PF_BUFFER_HEIGHT)			// see if 2 vertical segments
+		if ((top+PF_WINDOW_HEIGHT) > PF_BUFFER_HEIGHT)			// see if 2 vertical segments
 		{
 			method = 2;
 			numSegments = 2;
