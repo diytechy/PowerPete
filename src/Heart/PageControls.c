@@ -3,6 +3,8 @@
 // The names are those of the player's own settings, as the controller has them printed on it.
 
 #include "myglobals.h"
+#include "coop.h"
+#include "coopcontrols.h"
 #include "externs.h"
 #include "font.h"
 #include "input.h"
@@ -213,12 +215,71 @@ static ControlRow* AddRow(ControlList* list, const char* caption)
 	return row;
 }
 
+// Two players: each has a side, with a title in the player's color.
+static void AddCoopAction(ControlRow* row, int player, int action)
+{
+	static const struct { const char* name; const char* shown; } kShort[] =
+	{
+		{"cross", "\1"}, {"circle", "\2"}, {"square", "\3"}, {"triangle", "\4"},
+		{"d-pad up", "d-pad"}, {"d-pad down", "d-pad"}, {"d-pad left", "d-pad"}, {"d-pad right", "d-pad"},
+		{"stick up", "l stick"}, {"stick down", "l stick"}, {"stick left", "l stick"}, {"stick right", "l stick"},
+		{"r stick up", "r stick"}, {"r stick down", "r stick"}, {"r stick left", "r stick"}, {"r stick right", "r stick"},
+	};
+
+	for (int i = 0; i < 2; i++)
+	{
+		char name[32];
+		const char* shown = name;
+
+		if (!gCoopProfiles[player].binding[action][i].type)
+			continue;
+
+		CoopButtonName(player, gCoopProfiles[player].binding[action][i], name, sizeof(name));
+
+		for (size_t k = 0; k < SDL_arraysize(kShort); k++)
+			if (SDL_strcmp(name, kShort[k].name) == 0)
+				shown = kShort[k].shown;
+
+		AddName(row, i, shown);
+	}
+}
+
+static void ListCoopControls(int player, ControlList* list)
+{
+	static const struct { const char* caption; int first, last; } kRows[kMaxRows] =
+	{
+		{"move",	COOP_MOVE_UP,	COOP_MOVE_RIGHT},
+		{"aim",		COOP_AIM_UP,	COOP_AIM_RIGHT},
+		{"shoot",	COOP_SHOOT,		COOP_SHOOT},
+		{"weapon",	COOP_PREV,		COOP_NEXT},
+		{"radar",	COOP_RADAR,		COOP_RADAR},
+		{"pause",	COOP_PAUSE,		COOP_PAUSE},
+	};
+
+	list->title = player == 0 ? "player 1" : "player 2";
+	list->ink = player == 0 ? kInkPlayer1 : kInkPlayer2;
+
+	for (int i = 0; i < kMaxRows; i++)
+	{
+		ControlRow* row = AddRow(list, kRows[i].caption);
+		for (int action = kRows[i].first; action <= kRows[i].last; action++)
+			AddCoopAction(row, player, action);
+		StickFirst(row);
+	}
+}
+
 static void ListControls(int side, ControlList* list)
 {
 	ControlRow* row;
 
 	SDL_memset(list, 0, sizeof(*list));
 	list->ink = kInkWhite;
+
+	if (gCoopEnabled)
+	{
+		ListCoopControls(side, list);
+		return;
+	}
 
 	if (side == 0)
 	{

@@ -150,6 +150,11 @@ uses a nonlethal enemy fixture and final-bunny fixture for combat/completion.
 See `tests/RESULTS.md` for executed results and the remaining manual checklist.
 The screenshot `/private/tmp/mightymike-coop-smoke.ppm` is a rendered test frame.
 
+The map and the picture before a scene show each player's buttons beside the page on a wide screen (`src/Heart/PageControls.c`).
+`COOP_CONTROLS_ONLY=1` tests only that, on every page, at four screen shapes and in the two narrow sizes; `COOP_PAGES_ONLY=1` opens
+the pages one after the other as the game does (`COOP_SCREEN=1920x1080` for a wide one, `COOP_ONE=1` for one player).
+`COOP_PAD=ps4` makes the simulated controllers DualShock 4s, and `COOP_PICTURES=<folder>` keeps pictures.
+
 ## Scope and implementation notes
 
 `PlayerState` contains independent avatar, movement, health, transformation,

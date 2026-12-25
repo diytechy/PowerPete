@@ -57,6 +57,8 @@ static void AttachTestController(int p)
  desc.axis_mask = (1U << SDL_GAMEPAD_AXIS_COUNT) - 1;
  desc.button_mask = (1U << SDL_GAMEPAD_BUTTON_COUNT) - 1;
  desc.name = p == 0 ? "Coop smoke P1" : "Coop smoke P2";
+ const char* pad = SDL_getenv("COOP_PAD"); // ps4: SDL takes it for a DualShock 4, else for an Xbox controller
+ if (pad && SDL_strcmp(pad, "ps4") == 0) { desc.vendor_id = 0x054C; desc.product_id = 0x09CC; }
  testIDs[p] = SDL_AttachVirtualJoystick(&desc);
  Check(testIDs[p] != 0, "attach virtual SDL gamepad");
  sticks[p] = SDL_OpenJoystick(testIDs[p]);
@@ -578,35 +580,72 @@ enum { SIGN_W=300, SIGN_H=28 };
 static Byte signs[12][SIGN_H][SIGN_W];
 static char pageName[32];
 static SDL_AtomicInt looks;
+static Byte walls[480][512]; // what stands beside the page on a wide screen, once it is there
+static int wallsChanged, wallLines;
+static int WallsDiffer(int w) // lines that are not as at the first look
+{
+ int differs=0;
+ for (int j=0;j<480;j++) for (int side=0;side<2;side++) differs+=SDL_memcmp(walls[j]+side*256,gScreenLookUpTable[j]+(side ? VISIBLE_WIDTH-w : 0),w)!=0;
+ return differs;
+}
+static void LookAtWalls(bool first)
+{
+ int w=(VISIBLE_WIDTH-640)/2; if (w<=0) return;
+ // This is another thread, and the game copies a sign up to four pixels too far before it puts the wall over it: what is gone at the next look was never on the screen.
+ for (int again=0;again<20;again++)
+ {
+  if (first) for (int j=0;j<480;j++) for (int side=0;side<2;side++) SDL_memcpy(walls[j]+side*256,gScreenLookUpTable[j]+(side ? VISIBLE_WIDTH-w : 0),w);
+  SDL_Delay(1); if (!WallsDiffer(w)) break;
+  if (again==19) { wallsChanged++; SavePicture("wall-differs"); }
+ }
+ if (first) for (int j=0;j<480;j++) for (int side=0;side<2;side++) { int n=0; for (int i=1;i<w;i++) n+=walls[j][side*256+i]!=walls[j][side*256+i-1]; wallLines+=n>w/4; }
+}
 static Uint32 SDLCALL WatchPage(void* unused, SDL_TimerID timer, Uint32 interval)
 {
+ if (gScreenBlankedFlag) return interval; // the page is not up yet
  int n=SDL_AddAtomicInt(&looks,1);
  if (n<12)
  {
+  LookAtWalls(n==0);
   for (int j=0;j<SIGN_H;j++) SDL_memcpy(signs[n][j],gScreenLookUpTable[(VISIBLE_HEIGHT+480)/2-38+j]+(VISIBLE_WIDTH-SIGN_W)/2,SIGN_W);
   char name[48]; SDL_snprintf(name,sizeof(name),"%s-%02d",pageName,n); SavePicture(name);
  }
  SDL_SetJoystickVirtualButton(sticks[0],SDL_GAMEPAD_BUTTON_START,n>=12 && n%2==0);
  return interval;
 }
-static void CheckPage(int scene, bool map)
+static void CheckPage(int scene, bool map, int area)
 {
- gSceneNum=scene; gAreaNum=map ? 1 : 0;
- SDL_snprintf(pageName,sizeof(pageName),"page-%d-%s",scene,map ? "map" : "scene");
- SDL_SetAtomicInt(&looks,0);
+ gSceneNum=scene; gAreaNum=area;
+ SDL_snprintf(pageName,sizeof(pageName),"page-%d-%s%s",scene,map ? "map" : "scene",area>1 ? "-last" : "");
+ SDL_SetAtomicInt(&looks,0); wallsChanged=wallLines=0;
  // The map lets Mike walk first: look only once he stands.
+ FadeOutGameCLUT();
  Uint64 begin=SDL_GetTicks(); SDL_TimerID timer=SDL_AddTimer(map ? 400 : 150,WatchPage,NULL);
  if (map) DoOverheadMap(); else DoSceneScreen();
  SDL_RemoveTimer(timer); SDL_SetJoystickVirtualButton(sticks[0],SDL_GAMEPAD_BUTTON_START,false); SDL_UpdateJoysticks(); UpdateInput();
  int on=0, off=0; // the page's own sprites do not reach the sign: what changes there is the sign
  for (int n=1;n<12;n++) { int changed=0; for (int j=0;j<SIGN_H;j++) for (int i=0;i<SIGN_W;i++) changed+=signs[n][j][i]!=signs[n-1][j][i]; if (changed>1500) on++; else if (!changed) off++; }
- fprintf(stderr,"%s: %d changes, %d looks alike, %d ms\n",pageName,on,off,(int)(SDL_GetTicks()-begin));
+ fprintf(stderr,"%s: %d changes, %d looks alike, %d ms; %d pixels wide, %d lines of wall, changed in %d looks\n",pageName,on,off,(int)(SDL_GetTicks()-begin),VISIBLE_WIDTH,wallLines,wallsChanged);
  Check(on>=1,"the page says what to press, and the sign blinks");
+ Check(VISIBLE_WIDTH==640 ? wallLines==0 : wallLines>800 && wallsChanged==0,"the walls with the controls stand beside the page all the time");
  Check(SDL_GetTicks()-begin<20000,"start goes on from the page");
 }
+// After a page comes the loading picture, 640 wide, for whoever has it switched on: nothing of the page may be left beside it.
+static void CheckLoadingPicture(void)
+{
+ bool old=gGamePrefs.thermometerScreen; gGamePrefs.thermometerScreen=true;
+ SDL_memset(gIndexedFramebuffer,77,(size_t)VISIBLE_WIDTH*VISIBLE_HEIGHT); FadeOutGameCLUT(); InitThermometer();
+ int left=0, w=(VISIBLE_WIDTH-640)/2; for (int j=0;j<VISIBLE_HEIGHT;j++) for (int i=0;i<w;i++) left+=(gScreenLookUpTable[j][i]!=0xFF)+(gScreenLookUpTable[j][VISIBLE_WIDTH-1-i]!=0xFF);
+ Check(left==0,"nothing of the page stays beside the loading picture"); gGamePrefs.thermometerScreen=old;
+}
+void CoopTestCheck(bool success, const char* label) { Check(success,label); }
+void CoopTestPicture(const char* name) { SavePicture(name); }
+void CheckPageControls(void); // PageControlsTest.c
 static void CheckPages(void)
 {
- for (int scene=0;scene<5;scene++) { CheckPage(scene,false); CheckPage(scene,true); }
+ for (int scene=0;scene<5;scene++) { CheckPage(scene,false,0); CheckPage(scene,true,1); }
+ CheckPage(4,true,2); // on the way there Mike's head comes nearest to the edge
+ CheckLoadingPicture();
 }
 // The widescreen playfield has the display's shape. On four shapes, every area is scrolled from its top left corner to the bottom
 // right one and back, a little at a time, as the game does it; each view must be the one a fresh drawing gives.
@@ -686,7 +725,8 @@ static void CheckWideScreens(void)
 void CoopRunSmokeTests(void)
 {
  if (SDL_getenv("COOP_WIDE_ONLY")) { gPlayerMode=ONE_PLAYER; gLoadOldGameFlag=false; gDemoMode=DEMO_MODE_OFF; gSceneNum=gStartingScene=0; gAreaNum=0; InitGame(); CheckWideScreens(); return; }
- if (SDL_getenv("COOP_PAGES_ONLY")) { gPlayerMode=ONE_PLAYER; gDemoMode=DEMO_MODE_OFF; gIsInGame=false; CheckPages(); return; }
+ if (SDL_getenv("COOP_PAGES_ONLY")) { gPlayerMode=ONE_PLAYER; gDemoMode=DEMO_MODE_OFF; gIsInGame=false; const char* wide=SDL_getenv("COOP_SCREEN"); gGamePrefs.pfSize=wide && *wide ? PFSIZE_WIDE : PFSIZE_MEDIUM; OnChangePlayfieldSize(); if (SDL_getenv("COOP_ONE")) gCoopEnabled=false; CheckPages(); return; }
+ if (SDL_getenv("COOP_CONTROLS_ONLY")) { gPlayerMode=ONE_PLAYER; gDemoMode=DEMO_MODE_OFF; gIsInGame=false; CheckPageControls(); return; }
  Check(GetPlayerGamepad(0) && GetPlayerGamepad(1), "two independently assigned gamepads");
  Check(SDL_GetGamepadID(GetPlayerGamepad(0)) == testIDs[0]
   && SDL_GetGamepadID(GetPlayerGamepad(1)) == testIDs[1], "stable controller slots");

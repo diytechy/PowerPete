@@ -24,7 +24,8 @@ const char* CoopControllerName(int player); // NULL: none connected
 bool CoopPlayerReady(int player);
 bool CoopHasAllButtons(int player);
 const char* CoopActionName(int action);
-void CoopBindingName(int player, int action, char* text, size_t size);
+void CoopBindingName(int player, int action, char* text, size_t size); // the first one bound
+void CoopButtonName(int player, CoopBinding binding, char* text, size_t size);
 #ifdef COOP_SMOKE_TESTS
 void CoopTestReady(int player);
 void CoopTestPath(char* path, size_t size, const char* name);

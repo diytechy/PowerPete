@@ -225,33 +225,45 @@ bool CoopPlayerReady(int p) { return ready[p]; }
 bool CoopHasAllButtons(int p) { return ProfileUsable(p); }
 const char* CoopActionName(int a) { return captions[a]; }
 // As the controller has them printed on it, where SDL knows the controller.
-void CoopBindingName(int p, int a, char* text, size_t size)
+void CoopButtonName(int p, CoopBinding b, char* text, size_t size)
 {
  static const char* const sony[]={"cross","circle","square","triangle","share","ps","options","l3","r3","l1","r1","d-pad up","d-pad down","d-pad left","d-pad right"};
  static const char* const others[]={"a","b","x","y","back","guide","start","l3","r3","lb","rb","d-pad up","d-pad down","d-pad left","d-pad right"};
  static const char* const axes[][2]={{"stick left","stick right"},{"stick up","stick down"},{"r stick left","r stick right"},{"r stick up","r stick down"}};
- CoopBinding b=gCoopProfiles[p].binding[a][0].type ? gCoopProfiles[p].binding[a][0] : gCoopProfiles[p].binding[a][1];
  SDL_Gamepad* pad=GetPlayerGamepad(p);
  SDL_GamepadType type=pad ? SDL_GetGamepadType(pad) : SDL_GAMEPAD_TYPE_UNKNOWN;
  bool isSony=type==SDL_GAMEPAD_TYPE_PS3 || type==SDL_GAMEPAD_TYPE_PS4 || type==SDL_GAMEPAD_TYPE_PS5;
  switch (b.type)
  {
   case COOP_PAD_BUTTON:
+   switch (pad ? SDL_GetGamepadButtonLabel(pad,b.id) : SDL_GAMEPAD_BUTTON_LABEL_UNKNOWN) // Nintendo has a and b, x and y the other way round
+   {
+    case SDL_GAMEPAD_BUTTON_LABEL_A: SDL_strlcpy(text,"a",size); return;
+    case SDL_GAMEPAD_BUTTON_LABEL_B: SDL_strlcpy(text,"b",size); return;
+    case SDL_GAMEPAD_BUTTON_LABEL_X: SDL_strlcpy(text,"x",size); return;
+    case SDL_GAMEPAD_BUTTON_LABEL_Y: SDL_strlcpy(text,"y",size); return;
+    default: break;
+   }
    if (type==SDL_GAMEPAD_TYPE_PS3 && (b.id==SDL_GAMEPAD_BUTTON_BACK || b.id==SDL_GAMEPAD_BUTTON_START)) SDL_strlcpy(text,b.id==SDL_GAMEPAD_BUTTON_BACK ? "select" : "start",size);
    else if (type==SDL_GAMEPAD_TYPE_PS5 && b.id==SDL_GAMEPAD_BUTTON_BACK) SDL_strlcpy(text,"create",size);
-   else if (b.id<(int)SDL_arraysize(sony)) SDL_strlcpy(text,(isSony ? sony : others)[b.id],size);
+   else if (b.id>=0 && b.id<(int)SDL_arraysize(sony)) SDL_strlcpy(text,(isSony ? sony : others)[b.id],size);
    else SDL_snprintf(text,size,"button %d",b.id);
    break;
   case COOP_PAD_AXIS:
    if (b.id==SDL_GAMEPAD_AXIS_LEFT_TRIGGER) SDL_strlcpy(text,isSony ? "l2" : "lt",size);
    else if (b.id==SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) SDL_strlcpy(text,isSony ? "r2" : "rt",size);
-   else SDL_strlcpy(text,axes[b.id][b.direction>0],size);
+   else if (b.id>=0 && b.id<(int)SDL_arraysize(axes)) SDL_strlcpy(text,axes[b.id][b.direction>0],size);
+   else SDL_snprintf(text,size,"axis %d",b.id);
    break;
   case COOP_RAW_BUTTON: SDL_snprintf(text,size,"button %d",b.id); break;
   case COOP_RAW_AXIS: SDL_snprintf(text,size,"axis %d %s",b.id,b.direction>0 ? "up" : "down"); break;
   case COOP_RAW_HAT: SDL_strlcpy(text,b.direction==SDL_HAT_UP ? "d-pad up" : b.direction==SDL_HAT_DOWN ? "d-pad down" : b.direction==SDL_HAT_LEFT ? "d-pad left" : "d-pad right",size); break;
   default: SDL_strlcpy(text,"none",size); break;
  }
+}
+void CoopBindingName(int p, int a, char* text, size_t size)
+{
+ CoopButtonName(p,gCoopProfiles[p].binding[a][0].type ? gCoopProfiles[p].binding[a][0] : gCoopProfiles[p].binding[a][1],text,size);
 }
 
 static void ShowFrame(void)
