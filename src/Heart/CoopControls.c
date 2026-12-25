@@ -177,6 +177,9 @@ static bool ActionDown(int p, int a)
 bool CoopReadNeed(int p, int need)
 {
  int a = -1;
+ // In menus and on the pages the bottom button says yes too, as in the one-player game, whatever it does in play.
+ SDL_Gamepad* pad = GetPlayerGamepad(p);
+ if (need == kNeed_UIConfirm && pad && SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_SOUTH)) return true;
  switch (need)
  {
   case kNeed_Up: case kNeed_UIUp: a = COOP_MOVE_UP; break;

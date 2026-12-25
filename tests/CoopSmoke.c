@@ -579,6 +579,7 @@ static void CheckSetupScreen(void)
 enum { SIGN_W=300, SIGN_H=28 };
 static Byte signs[12][SIGN_H][SIGN_W];
 static char pageName[32];
+static int goPlayer, goButton; // who goes on from the page, and with what
 static SDL_AtomicInt looks;
 static Byte walls[480][512]; // what stands beside the page on a wide screen, once it is there
 static int wallsChanged, wallLines;
@@ -610,11 +611,13 @@ static Uint32 SDLCALL WatchPage(void* unused, SDL_TimerID timer, Uint32 interval
   for (int j=0;j<SIGN_H;j++) SDL_memcpy(signs[n][j],gScreenLookUpTable[(VISIBLE_HEIGHT+480)/2-38+j]+(VISIBLE_WIDTH-SIGN_W)/2,SIGN_W);
   char name[48]; SDL_snprintf(name,sizeof(name),"%s-%02d",pageName,n); SavePicture(name);
  }
- SDL_SetJoystickVirtualButton(sticks[0],SDL_GAMEPAD_BUTTON_START,n>=12 && n%2==0);
+ SDL_SetJoystickVirtualButton(sticks[goPlayer],goButton,n>=12 && n%2==0);
  return interval;
 }
 static void CheckPage(int scene, bool map, int area)
 {
+ // The sign says "press start or cross": both, from either player.
+ goPlayer=gCoopEnabled ? (scene+map)%2 : 0; goButton=(scene/2+map)%2 ? SDL_GAMEPAD_BUTTON_START : SDL_GAMEPAD_BUTTON_SOUTH;
  gSceneNum=scene; gAreaNum=area;
  SDL_snprintf(pageName,sizeof(pageName),"page-%d-%s%s",scene,map ? "map" : "scene",area>1 ? "-last" : "");
  SDL_SetAtomicInt(&looks,0); wallsChanged=wallLines=0;
@@ -622,13 +625,14 @@ static void CheckPage(int scene, bool map, int area)
  FadeOutGameCLUT();
  Uint64 begin=SDL_GetTicks(); SDL_TimerID timer=SDL_AddTimer(map ? 400 : 150,WatchPage,NULL);
  if (map) DoOverheadMap(); else DoSceneScreen();
- SDL_RemoveTimer(timer); SDL_SetJoystickVirtualButton(sticks[0],SDL_GAMEPAD_BUTTON_START,false); SDL_UpdateJoysticks(); UpdateInput();
+ SDL_RemoveTimer(timer); SDL_SetJoystickVirtualButton(sticks[goPlayer],goButton,false); SDL_UpdateJoysticks(); UpdateInput();
  int on=0, off=0; // the page's own sprites do not reach the sign: what changes there is the sign
  for (int n=1;n<12;n++) { int changed=0; for (int j=0;j<SIGN_H;j++) for (int i=0;i<SIGN_W;i++) changed+=signs[n][j][i]!=signs[n-1][j][i]; if (changed>1500) on++; else if (!changed) off++; }
  fprintf(stderr,"%s: %d changes, %d looks alike, %d ms; %d pixels wide, %d lines of wall, changed in %d looks\n",pageName,on,off,(int)(SDL_GetTicks()-begin),VISIBLE_WIDTH,wallLines,wallsChanged);
  Check(on>=1,"the page says what to press, and the sign blinks");
  Check(VISIBLE_WIDTH==640 ? wallLines==0 : wallLines>800 && wallsChanged==0,"the walls with the controls stand beside the page all the time");
- Check(SDL_GetTicks()-begin<20000,"start goes on from the page");
+ char goes[80]; SDL_snprintf(goes,sizeof(goes),"player %d goes on from the page with %s",goPlayer+1,goButton==SDL_GAMEPAD_BUTTON_START ? "start" : "the bottom button");
+ Check(SDL_GetAtomicInt(&looks)>=13 && SDL_GetAtomicInt(&looks)<=15,goes); // at the first press, and not when the music ends
 }
 // After a page comes the loading picture, 640 wide, for whoever has it switched on: nothing of the page may be left beside it.
 static void CheckLoadingPicture(void)
