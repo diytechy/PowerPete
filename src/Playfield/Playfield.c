@@ -35,6 +35,7 @@
 											// FOR PPC, THESE ARE VARS SO WE CAN CHANGE THEM!
 long	PF_TILE_HEIGHT	=	13;				// dimensions of scrolling Playfield
 long	PF_TILE_WIDTH	=	14;
+long	PF_WINDOW_WIDTH	=	13*TILE_SIZE;	// the part of it which is on the screen
 long	PF_WINDOW_TOP	=	45;
 long	PF_WINDOW_LEFT	=	24;				// left MUST be on 4 pixel boundary!!!!!
 
@@ -190,7 +191,8 @@ void OnChangePlayfieldSize(void)
 		PF_WINDOW_TOP	= 0;
 		break;
 	case PFSIZE_WIDE:
-		PF_TILE_WIDTH	= 27;
+		PF_WINDOW_WIDTH	= GetWideWidth();	// as wide as the display
+		PF_TILE_WIDTH	= (PF_WINDOW_WIDTH + TILE_SIZE - 1) / TILE_SIZE + 1;
 		PF_TILE_HEIGHT	= 14;				// dimensions of scrolling Playfield
 		PF_WINDOW_LEFT	= 0;				// left MUST be on 4 pixel boundary!!!!!
 		PF_WINDOW_TOP	= 0;
@@ -199,9 +201,12 @@ void OnChangePlayfieldSize(void)
 		GAME_ASSERT_MESSAGE(false, "OnChangePlayfieldSize: Unsupported pfSize!");
 	}
 
+	if (gGamePrefs.pfSize != PFSIZE_WIDE)
+		PF_WINDOW_WIDTH = PF_BUFFER_WIDTH - TILE_SIZE;
+
 	if (gGamePrefs.pfSize != PFSIZE_SMALL)
 	{
-		VISIBLE_WIDTH = (PF_TILE_WIDTH - 1) * TILE_SIZE;
+		VISIBLE_WIDTH = PF_WINDOW_WIDTH;
 		VISIBLE_HEIGHT = (PF_TILE_HEIGHT + 1) * TILE_SIZE;
 	}
 	else

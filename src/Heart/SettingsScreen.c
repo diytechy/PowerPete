@@ -568,6 +568,9 @@ static void OnChangeFullscreenMode(void)
 {
 #if !OSXPPC
 	SetFullscreenMode(true);
+
+	if (gGamePrefs.pfSize == PFSIZE_WIDE && VISIBLE_WIDTH != GetWideWidth())	// the other monitor has another shape
+		OnChangePlayfieldSizeViaSettings();
 #else
 	int y = 340;
 	MakeText("  N O T E: the new display mode will", kColumnX[0], y, 0, 0);

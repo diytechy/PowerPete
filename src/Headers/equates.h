@@ -11,7 +11,7 @@
 #define		MAX_GLOBAL_FLAGS	10
 
 #define		MAX_SHAPE_GROUPS	10
-#define		MAX_OBJECTS			200
+#define		MAX_OBJECTS			300					// was 200: a wider view keeps more items awake (152 at 21:9, 128 before)
 #define		MAX_REGIONS			(MAX_OBJECTS*2)
 #define		MAX_CLIP_REGIONS	5					// see reserved clip regions
 
