@@ -144,7 +144,7 @@ static void Boot(int argc, char** argv)
 	{
 		SDL_Init(SDL_INIT_GAMEPAD);
 #ifdef COOP_SMOKE_TESTS
-		if (gRunCoopSmokeTests) CoopAttachTestControllers();
+		if (gRunCoopSmokeTests) { CoopReportCrashes(); CoopAttachTestControllers(); }
 #endif
 		auto gamecontrollerdbPath8 = (dataPath / "System" / "gamecontrollerdb.txt").u8string();
 		if (-1 == SDL_AddGamepadMappingsFromFile((const char*)gamecontrollerdbPath8.c_str()))

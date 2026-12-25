@@ -558,6 +558,9 @@ static void OnDone(void)
 static void OnChangeFullscreenMode(void)
 {
 	SetFullscreenMode(true);
+
+	if (gGamePrefs.pfSize == PFSIZE_WIDE && VISIBLE_WIDTH != GetWideWidth())	// the other monitor has another shape
+		OnChangePlayfieldSizeViaSettings();
 }
 
 static void OnChangePlayfieldSizeViaSettings(void)

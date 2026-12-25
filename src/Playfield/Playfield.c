@@ -36,6 +36,7 @@
 											// FOR PPC, THESE ARE VARS SO WE CAN CHANGE THEM!
 long	PF_TILE_HEIGHT	=	13;				// dimensions of scrolling Playfield
 long	PF_TILE_WIDTH	=	14;
+long	PF_WINDOW_WIDTH	=	13*TILE_SIZE;	// the part of it which is on the screen
 long	PF_WINDOW_TOP	=	45;
 long	PF_WINDOW_LEFT	=	24;				// left MUST be on 4 pixel boundary!!!!!
 
@@ -191,7 +192,8 @@ void OnChangePlayfieldSize(void)
 		PF_WINDOW_TOP	= 0;
 		break;
 	case PFSIZE_WIDE:
-		PF_TILE_WIDTH	= 27;
+		PF_WINDOW_WIDTH	= GetWideWidth();	// as wide as the display
+		PF_TILE_WIDTH	= (PF_WINDOW_WIDTH + TILE_SIZE - 1) / TILE_SIZE + 1;
 		PF_TILE_HEIGHT	= 14;				// dimensions of scrolling Playfield
 		PF_WINDOW_LEFT	= 0;				// left MUST be on 4 pixel boundary!!!!!
 		PF_WINDOW_TOP	= 0;
@@ -200,9 +202,12 @@ void OnChangePlayfieldSize(void)
 		GAME_ASSERT_MESSAGE(false, "OnChangePlayfieldSize: Unsupported pfSize!");
 	}
 
+	if (gGamePrefs.pfSize != PFSIZE_WIDE)
+		PF_WINDOW_WIDTH = PF_BUFFER_WIDTH - TILE_SIZE;
+
 	if (gGamePrefs.pfSize != PFSIZE_SMALL)
 	{
-		VISIBLE_WIDTH = (PF_TILE_WIDTH - 1) * TILE_SIZE;
+		VISIBLE_WIDTH = PF_WINDOW_WIDTH;
 		VISIBLE_HEIGHT = (PF_TILE_HEIGHT + 1) * TILE_SIZE;
 	}
 	else
@@ -1437,12 +1442,15 @@ long		method;
 	left	= PositiveModulo(gTweenedScrollX + gShakeyScreenOffsetX, PF_BUFFER_WIDTH);		// get PF buffer pixel coords to start @
 	top		= PositiveModulo(gTweenedScrollY + gShakeyScreenOffsetY, PF_BUFFER_HEIGHT);
 
-	if ((left+(PF_WINDOW_WIDTH-1)) > PF_BUFFER_WIDTH)		// see if 2 horiz segments
+	// Source port fix: these tests used to be one off. A view ending exactly one pixel past the end of the buffer
+	// counted as fitting, so its last line was read from behind the buffer, which now and then crashed the game.
+
+	if ((left+PF_WINDOW_WIDTH) > PF_BUFFER_WIDTH)			// see if 2 horiz segments
 	{
 
 						/* 2 HORIZ SEGMENTS */
 
-		if ((top+(PF_WINDOW_HEIGHT-1)) > PF_BUFFER_HEIGHT)	// see if 2 vertical segments
+		if ((top+PF_WINDOW_HEIGHT) > PF_BUFFER_HEIGHT)	// see if 2 vertical segments
 		{
 			method = 0;
 			numSegments = 4;
@@ -1476,7 +1484,7 @@ long		method;
 					/* ONLY 1 HORIZ SEGMENT */
 	else
 	{
-		if ((top+(PF_WINDOW_HEIGHT-1)) > PF_BUFFER_HEIGHT)			// see if 2 vertical segments
+		if ((top+PF_WINDOW_HEIGHT) > PF_BUFFER_HEIGHT)			// see if 2 vertical segments
 		{
 			method = 2;
 			numSegments = 2;

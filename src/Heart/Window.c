@@ -74,6 +74,12 @@ uint8_t**		gPFCopyLookUpTable = nil;
 uint8_t**		gPFMaskLookUpTable = nil;
 
 static const uint32_t	kDebugTextUpdateInterval = 1000;
+
+enum
+{
+	kWideWidthMin = 832,
+	kWideWidthMax = 1152,
+};
 static uint32_t			gDebugTextFrameAccumulator = 0;
 static uint64_t			gDebugTextLastUpdatedAt = 0;
 static char				gDebugTextBuffer[1024];
@@ -594,6 +600,39 @@ void SetFullscreenMode(bool enforceDisplayPref)
 		SDL_ShowCursor();
 	else
 		SDL_HideCursor();
+}
+
+/****************** WIDTH OF THE WIDESCREEN PLAYFIELD *************************/
+//
+// As wide as the display is, at 480 pixels high: from 832 (the width of the status bar's picture) up to 21:9.
+// It's a multiple of 8, so that a 640x480 page in the middle starts on a 4 pixel boundary.
+//
+
+int WideWidthForDisplay(int displayWidth, int displayHeight)
+{
+	int width = kWideWidthMin;
+
+	if (displayWidth > 0 && displayHeight > 0)
+		width = (displayWidth * 480 + displayHeight * 4) / (displayHeight * 8) * 8;
+
+	return SDL_clamp(width, kWideWidthMin, kWideWidthMax);
+}
+
+int GetWideWidth(void)
+{
+#ifdef __EMSCRIPTEN__
+	return kWideWidthMin;		// the embedding page sizes the canvas for this
+#else
+#ifdef COOP_SMOKE_TESTS
+	int testWidth, testHeight;
+	const char* screen = SDL_getenv("COOP_SCREEN");		// such as 1920x1080
+	if (screen && 2 == SDL_sscanf(screen, "%dx%d", &testWidth, &testHeight))
+		return WideWidthForDisplay(testWidth, testHeight);
+#endif
+
+	const SDL_DisplayMode* mode = SDL_GetDesktopDisplayMode(GetPreferredSDLDisplayID());
+	return mode ? WideWidthForDisplay(mode->w, mode->h) : kWideWidthMin;
+#endif
 }
 
 int GetNumDisplays(void)

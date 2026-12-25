@@ -32,6 +32,8 @@ void	BlankScreenArea(Rect);
 void	EraseStore(void);
 void	BlankEntireScreenArea(void);
 void	SetScreenOffsetForArea(void);
+int		WideWidthForDisplay(int displayWidth, int displayHeight);
+int		GetWideWidth(void);
 void	SetScreenOffsetFor640x480(void);
 
 void PresentIndexedFramebuffer(void);

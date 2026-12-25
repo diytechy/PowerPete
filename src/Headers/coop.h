@@ -78,4 +78,5 @@ extern int gCoopSetupScript;
 void CoopSetupSmokeInput(void);
 void CoopAttachTestControllers(void);
 void CoopRunSmokeTests(void);
+void CoopReportCrashes(void);
 #endif

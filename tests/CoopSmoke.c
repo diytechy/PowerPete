@@ -608,8 +608,84 @@ static void CheckPages(void)
 {
  for (int scene=0;scene<5;scene++) { CheckPage(scene,false); CheckPage(scene,true); }
 }
+// The widescreen playfield has the display's shape. On four shapes, every area is scrolled from its top left corner to the bottom
+// right one and back, a little at a time, as the game does it; each view must be the one a fresh drawing gives.
+extern long gScrollRow, gScrollCol;
+static void DrawAfresh(void)
+{
+ for (int y=0;y<PF_TILE_HEIGHT;y++) for (int x=0;x<PF_TILE_WIDTH;x++)
+  DrawATile(gPlayfield[gScrollRow+y][gScrollCol+x],(gScrollRow+y)%PF_TILE_HEIGHT,(gScrollCol+x)%PF_TILE_WIDTH,true);
+}
+static bool SameAfresh(Byte* seen)
+{
+ int bytes=VISIBLE_WIDTH*(int)PF_WINDOW_HEIGHT;
+ DisplayPlayfield(); SDL_memcpy(seen,gIndexedFramebuffer,bytes);
+ // The buffer goes round at both ends: each pixel is looked up by itself, so a line or column taken from beyond the end shows.
+ for (int j=0;j<PF_WINDOW_HEIGHT;j++) for (int i=0;i<VISIBLE_WIDTH;i++)
+  if (seen[j*VISIBLE_WIDTH+i]!=gPFLookUpTable[(gScrollY+j)%PF_BUFFER_HEIGHT][(gScrollX+i)%PF_BUFFER_WIDTH])
+  {
+   static int told; if (told++<4) fprintf(stderr,"wrong pixel in %d-%d at %ld,%ld: %d,%d is not what the buffer holds\n",gSceneNum,gAreaNum,(long)gScrollX,(long)gScrollY,i,j);
+   return false;
+  }
+ DrawAfresh(); DisplayPlayfield();
+ if (SDL_memcmp(seen,gIndexedFramebuffer,bytes)==0) return true;
+ int first=0, last=0, count=0; for (int i=0;i<bytes;i++) if (seen[i]!=gIndexedFramebuffer[i]) { if (!count++) first=i; last=i; }
+ fprintf(stderr,"wrong view in %d-%d at %ld,%ld: %d pixels from %d,%d to %d,%d\n",gSceneNum,gAreaNum,(long)gScrollX,(long)gScrollY,count,first%VISIBLE_WIDTH,first/VISIBLE_WIDTH,last%VISIBLE_WIDTH,last/VISIBLE_WIDTH);
+ return false;
+}
+static int MostItemsAwake(void) // the most items of an area that can be awake at the same time; the items are sorted by x
+{
+ int most=0, halfX=(int)(PF_TILE_WIDTH+24)*TILE_SIZE, halfY=(int)(PF_TILE_HEIGHT+24)*TILE_SIZE;
+ for (int i=0;i<gNumItems;i++)
+ {
+  int end=i; while (end<gNumItems && gMasterItemList[end].x<gMasterItemList[i].x+halfX) end++;
+  if (end-i<=most) continue;
+  for (int k=i;k<end;k++)
+  {
+   long top=gMasterItemList[k].y; int n=0;
+   for (int j=i;j<end;j++) n+=gMasterItemList[j].y>=top && gMasterItemList[j].y<top+halfY;
+   most=SDL_max(most,n);
+  }
+ }
+ return most;
+}
+static void CheckWideScreens(void)
+{
+ static const struct { const char* screen; int width; } shapes[]={{"1920x1200",832},{"1920x1080",856},{"3440x1440",1144},{"5120x1440",1152}};
+ Check(WideWidthForDisplay(3840,2160)==856 && WideWidthForDisplay(1366,768)==856 && WideWidthForDisplay(2560,1080)==1136 && WideWidthForDisplay(1024,768)==832 && WideWidthForDisplay(0,0)==832,"the widescreen playfield takes the display's shape, from 832 pixels to 21:9");
+ const char* only=SDL_getenv("COOP_WIDE_SHAPE"); // 0 to 3: one shape alone, so that the four can run side by side
+ for (int s=0;s<4;s++)
+ {
+  if (only && *only && SDL_atoi(only)!=s) continue;
+  SDL_setenv_unsafe("COOP_SCREEN",shapes[s].screen,1); gGamePrefs.pfSize=PFSIZE_WIDE; OnChangePlayfieldSize();
+  Check(VISIBLE_WIDTH==shapes[s].width && PF_WINDOW_WIDTH==VISIBLE_WIDTH && PF_WINDOW_WIDTH+31<=PF_TILE_WIDTH*TILE_SIZE,shapes[s].screen);
+  Byte* seen=malloc((size_t)VISIBLE_WIDTH*VISIBLE_HEIGHT); int views=0, wrong=0, most=0;
+  for (int scene=0;scene<5;scene++) for (int area=0;area<3;area++)
+  {
+   gIsInGame=false; gSceneNum=scene; gAreaNum=area; InitArea(); gIsInGame=true; most=SDL_max(most,MostItemsAwake());
+   if (scene==0 && area==0) { DrawObjects(); DisplayPlayfield(); if (gCoopEnabled) CoopDrawOverlay(); char name[64]; SDL_snprintf(name,sizeof(name),"wide-%s",shapes[s].screen); SavePicture(name); EraseObjects(); }
+   int items=gNumItems; gNumItems=0; gTweenFrameFactor.L=0x10000; gOneMinusTweenFrameFactor.L=0;
+   long x0=2*TILE_SIZE, y0=2*TILE_SIZE, x1=gPlayfieldWidth-2*TILE_SIZE-PF_WINDOW_WIDTH, y1=gPlayfieldHeight-2*TILE_SIZE-PF_WINDOW_HEIGHT;
+   for (int leg=0;leg<4;leg++) // to the start, right and down, right to the edge, back
+   {
+    long toX=leg==0 || leg==3 ? x0 : x1, toY=leg==0 || leg==3 ? y0 : leg==1 ? (y0+y1)/2 : y1;
+    while (gScrollX!=toX || gScrollY!=toY)
+    {
+     gScrollX+=SDL_clamp(toX-gScrollX,-29,29); gScrollY+=SDL_clamp(toY-gScrollY,-23,23);
+     ScrollPlayfield(); if (++views%7==0) wrong+=!SameAfresh(seen);
+    }
+    wrong+=!SameAfresh(seen);
+   }
+   gNumItems=items;
+  }
+  free(seen); fprintf(stderr,"%s: %d pixels wide, %d steps, %d wrong views, at most %d items awake\n",shapes[s].screen,VISIBLE_WIDTH,views,wrong,most);
+  Check(wrong==0,"every area scrolls without a wrong tile"); Check(most<MAX_OBJECTS*2/3,"the wider view leaves room for shots and effects");
+ }
+ SDL_setenv_unsafe("COOP_SCREEN","",1);
+}
 void CoopRunSmokeTests(void)
 {
+ if (SDL_getenv("COOP_WIDE_ONLY")) { gPlayerMode=ONE_PLAYER; gLoadOldGameFlag=false; gDemoMode=DEMO_MODE_OFF; gSceneNum=gStartingScene=0; gAreaNum=0; InitGame(); CheckWideScreens(); return; }
  if (SDL_getenv("COOP_PAGES_ONLY")) { gPlayerMode=ONE_PLAYER; gDemoMode=DEMO_MODE_OFF; gIsInGame=false; CheckPages(); return; }
  Check(GetPlayerGamepad(0) && GetPlayerGamepad(1), "two independently assigned gamepads");
  Check(SDL_GetGamepadID(GetPlayerGamepad(0)) == testIDs[0]

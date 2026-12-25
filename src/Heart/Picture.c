@@ -104,6 +104,42 @@ void LoadImage(const char* fileName, short showMode)
 
 
 
+/********************** WIDEN BORDER *****************************/
+//
+// The picture of the wide status bar is 832 pixels wide. On a wider screen its two ends move out,
+// and a plain piece of its stone, mirrored again and again, fills the gaps.
+//
+
+static void WidenBorder(void)
+{
+	enum { kWidth = 832, kHeight = 64, kEnd = 16, kPlain = 80 };	// the plain stone begins behind each end
+	uint8_t bar[kWidth];
+	const int gap = (VISIBLE_WIDTH - kWidth) / 2;
+
+	if (gap <= 0)
+		return;
+
+	for (int y = VISIBLE_HEIGHT - kHeight; y < VISIBLE_HEIGHT; y++)
+	{
+		uint8_t* row = gScreenLookUpTable[y];
+		SDL_memcpy(bar, row + gap, kWidth);
+
+		for (int x = 0; x < kEnd + gap; x++)
+		{
+			int from = x;
+
+			if (x >= kEnd)
+			{
+				from = (kEnd + gap - 1 - x) % (2 * kPlain);
+				from = kEnd + (from < kPlain ? from : 2 * kPlain - 1 - from);
+			}
+
+			row[x] = bar[from];
+			row[VISIBLE_WIDTH - 1 - x] = bar[kWidth - 1 - from];
+		}
+	}
+}
+
 /********************** LOAD BORDER IMAGE *****************************/
 
 void LoadBorderImage(void)
@@ -132,6 +168,10 @@ void LoadBorderImage(void)
 	}
 
 	LoadImage(path, flags);
+
+	if (gGamePrefs.pfSize == PFSIZE_WIDE)
+		WidenBorder();
+
 	if (gCoopEnabled) CoopKeepStone();
 }
 

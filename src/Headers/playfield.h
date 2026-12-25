@@ -14,7 +14,7 @@
 #define	PF_BUFFER_HEIGHT	(PF_TILE_HEIGHT*TILE_SIZE)
 #define	PF_BUFFER_WIDTH		(PF_TILE_WIDTH*TILE_SIZE)
 #define	PF_WINDOW_HEIGHT	(PF_BUFFER_HEIGHT-TILE_SIZE)	// dimensions of visible playfield area IN OFFSCREEN BUFFER
-#define	PF_WINDOW_WIDTH		(PF_BUFFER_WIDTH-TILE_SIZE)
+									// PF_WINDOW_WIDTH is a variable: any multiple of 4 up to PF_BUFFER_WIDTH-TILE_SIZE
 
 #define	ITEM_IN_USE			0x8000			// bit 15 = in use flag
 #define	ITEM_MEMORY			0x6000			// bits 14..13 = special memory bits
