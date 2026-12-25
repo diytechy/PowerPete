@@ -572,8 +572,45 @@ static void CheckSetupScreen(void)
  Check(gCoopProfiles[0].binding[COOP_RADAR][1].type==COOP_RAW_BUTTON && SDL_memcmp(changed,gCoopProfiles,sizeof(changed))==0,"and the change is saved");
  SDL_memcpy(gCoopProfiles,old,sizeof(old)); CoopSaveBindings();
 }
+// The map and the picture before a scene wait for the player and say what to press. A clock on another thread looks at the
+// bottom of the page while it waits, and then presses start.
+enum { SIGN_W=300, SIGN_H=28 };
+static Byte signs[12][SIGN_H][SIGN_W];
+static char pageName[32];
+static SDL_AtomicInt looks;
+static Uint32 SDLCALL WatchPage(void* unused, SDL_TimerID timer, Uint32 interval)
+{
+ int n=SDL_AddAtomicInt(&looks,1);
+ if (n<12)
+ {
+  for (int j=0;j<SIGN_H;j++) SDL_memcpy(signs[n][j],gScreenLookUpTable[(VISIBLE_HEIGHT+480)/2-38+j]+(VISIBLE_WIDTH-SIGN_W)/2,SIGN_W);
+  char name[48]; SDL_snprintf(name,sizeof(name),"%s-%02d",pageName,n); SavePicture(name);
+ }
+ SDL_SetJoystickVirtualButton(sticks[0],SDL_GAMEPAD_BUTTON_START,n>=12 && n%2==0);
+ return interval;
+}
+static void CheckPage(int scene, bool map)
+{
+ gSceneNum=scene; gAreaNum=map ? 1 : 0;
+ SDL_snprintf(pageName,sizeof(pageName),"page-%d-%s",scene,map ? "map" : "scene");
+ SDL_SetAtomicInt(&looks,0);
+ // The map lets Mike walk first: look only once he stands.
+ Uint64 begin=SDL_GetTicks(); SDL_TimerID timer=SDL_AddTimer(map ? 400 : 150,WatchPage,NULL);
+ if (map) DoOverheadMap(); else DoSceneScreen();
+ SDL_RemoveTimer(timer); SDL_SetJoystickVirtualButton(sticks[0],SDL_GAMEPAD_BUTTON_START,false); SDL_UpdateJoysticks(); UpdateInput();
+ int on=0, off=0; // the page's own sprites do not reach the sign: what changes there is the sign
+ for (int n=1;n<12;n++) { int changed=0; for (int j=0;j<SIGN_H;j++) for (int i=0;i<SIGN_W;i++) changed+=signs[n][j][i]!=signs[n-1][j][i]; if (changed>1500) on++; else if (!changed) off++; }
+ fprintf(stderr,"%s: %d changes, %d looks alike, %d ms\n",pageName,on,off,(int)(SDL_GetTicks()-begin));
+ Check(on>=1,"the page says what to press, and the sign blinks");
+ Check(SDL_GetTicks()-begin<20000,"start goes on from the page");
+}
+static void CheckPages(void)
+{
+ for (int scene=0;scene<5;scene++) { CheckPage(scene,false); CheckPage(scene,true); }
+}
 void CoopRunSmokeTests(void)
 {
+ if (SDL_getenv("COOP_PAGES_ONLY")) { gPlayerMode=ONE_PLAYER; gDemoMode=DEMO_MODE_OFF; gIsInGame=false; CheckPages(); return; }
  Check(GetPlayerGamepad(0) && GetPlayerGamepad(1), "two independently assigned gamepads");
  Check(SDL_GetGamepadID(GetPlayerGamepad(0)) == testIDs[0]
   && SDL_GetGamepadID(GetPlayerGamepad(1)) == testIDs[1], "stable controller slots");
