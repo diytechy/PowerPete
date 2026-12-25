@@ -10,6 +10,7 @@
 #include "misc.h"
 #include "object.h"
 #include "objecttypes.h"
+#include "pagecontrols.h"
 #include "pressstart.h"
 #include "renderdrivers.h"
 #include "shape.h"
@@ -72,7 +73,7 @@ static void ComposeText(void)
 
 /********************** COLORS **********************/
 
-static Byte NearestColor(int red, int green, int blue)
+Byte NearestPageColor(int red, int green, int blue)
 {
 	long best = -1;
 	Byte found = 0;
@@ -95,23 +96,34 @@ static Byte NearestColor(int red, int green, int blue)
 	return found;
 }
 
-static void MatchColors(void)
+// Another picture with its colors; the page keeps its own.
+Handle LoadPictureKeepingPageColors(const char* path, GamePalette* colors, int* width, int* height)
 {
-	static GamePalette page, shared;
-	int width, height;
+	static GamePalette page;
 
 	SDL_memcpy(&page, &gGamePalette, sizeof(page));
-	DisposeHandle(LoadTGA(":Images:scores.tga", true, &width, &height));	// only for its colors
-	SDL_memcpy(&shared, &gGamePalette, sizeof(shared));
+	Handle picture = LoadTGA(path, true, width, height);
+	GAME_ASSERT_MESSAGE(picture, path);
+	SDL_memcpy(colors, &gGamePalette, sizeof(page));
 	SDL_memcpy(&gGamePalette, &page, sizeof(page));
+
+	return picture;
+}
+
+static void MatchColors(void)
+{
+	static GamePalette shared;
+	int width, height;
+
+	DisposeHandle(LoadPictureKeepingPageColors(":Images:scores.tga", &shared, &width, &height));	// only for its colors
 
 	for (int i = 0; i < 256; i++)
 	{
 		RGBColor c = shared.baseColors[i];
-		gSign.letterColors[i] = NearestColor(c.red >> 8, c.green >> 8, c.blue >> 8);
+		gSign.letterColors[i] = NearestPageColor(c.red >> 8, c.green >> 8, c.blue >> 8);
 
-		c = page.baseColors[i];
-		gSign.shadeColors[i] = NearestColor((c.red >> 8) / 4, (c.green >> 8) / 4, (c.blue >> 8) / 4);
+		c = gGamePalette.baseColors[i];
+		gSign.shadeColors[i] = NearestPageColor((c.red >> 8) / 4, (c.green >> 8) / 4, (c.blue >> 8) / 4);
 	}
 }
 
@@ -206,6 +218,7 @@ void WaitForPlayer(void)
 		MoveObjects();
 		DrawObjects();
 		DumpUpdateRegions_DontPresentFramebuffer();
+		DrawPageControls();
 		DrawSign(tick % kBlinkPeriod < kBlinkOn);
 		PresentIndexedFramebuffer();
 		ReadKeyboard();

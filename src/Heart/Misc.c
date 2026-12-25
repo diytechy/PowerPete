@@ -719,6 +719,7 @@ void FillThermometer(short percent)
 	{
 				/* INIT THERMOMETER */
 
+		BlankEntireScreenArea();											// on a wide screen this picture leaves both sides as they were
 		gScreenBlankedFlag = false;
 		LoadImage(":Images:charging.tga", LOADIMAGE_FADEIN);
 
