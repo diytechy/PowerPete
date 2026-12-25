@@ -27,6 +27,7 @@
 #include "weapon.h"
 #include "font.h"
 #include "webhost.h"
+#include "pagecontrols.h"
 #include "pressstart.h"
 
 static void DoDifficultyScreen(void);
@@ -415,7 +416,10 @@ void DoSceneScreen(void)
 			GAME_ASSERT_MESSAGE(false, "Unsupported scene ID!");
 	}
 
-	LoadImage(imagePath, LOADIMAGE_FADEIN);
+	LoadImage(imagePath, 0);
+	MakePageControls();
+	DrawPageControls();
+	FadeInGameCLUT();
 
 	WaitForPlayer();
 	StopMusic();
@@ -1125,6 +1129,20 @@ void DoCredits(void)
 
 #pragma mark -
 
+/******************** SHOW OVERHEAD MAP ********************/
+//
+// Mike's head may reach over the edge of the map: what stands beside it comes last.
+//
+
+static void ShowOverheadMap(void)
+{
+	DrawObjects();
+	DumpUpdateRegions_DontPresentFramebuffer();
+	DrawPageControls();
+	PresentIndexedFramebuffer();
+}
+
+
 /******************** DO OVERHEAD MAP ********************/
 //
 // OUTPUT: true if aborted screen from demo playback
@@ -1238,12 +1256,26 @@ short	counter,i;
 
 	DumpGameWindow();
 	DrawObjects();
-	DumpUpdateRegions();
+	DumpUpdateRegions_DontPresentFramebuffer();
+	MakePageControls();
+	DrawPageControls();
 	FadeInGameCLUT();
 
 					/* SHOW MIKE @ CURRENT SPOT */
 
-	Wait2(50);
+	for (int wait = 50; wait > 0; wait--)
+	{
+		RegulateSpeed2(1);
+		EraseObjects();
+		MoveObjects();
+		ShowOverheadMap();
+		ReadKeyboard();
+
+		if (UserWantsOut())								// exit if key down
+			break;
+
+		DoSoundMaintenance(true);						// (must be after readkeyboard)
+	}
 
 					/* MOVE MIKE TO DESTINATION */
 
@@ -1279,8 +1311,7 @@ short	counter,i;
 					mikeObj->Y.Int,200,nil,SCREEN_RELATIVE);
 		}
 
-		DrawObjects();
-		DumpUpdateRegions();
+		ShowOverheadMap();
 
 		ReadKeyboard();
 		DoSoundMaintenance(true);						// (must be after readkeyboard)
