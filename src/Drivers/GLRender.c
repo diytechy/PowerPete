@@ -22,6 +22,7 @@
 #include "misc.h"
 #include "renderdrivers.h"
 #include "framebufferfilter.h"
+#include "window.h"
 
 #include <SDL3/SDL_opengl.h>
 #include <SDL3/SDL_opengl_glext.h>
@@ -39,8 +40,9 @@ PFNGLUNMAPBUFFERARBPROC glUnmapBufferARB;
 // on graphics cards that ship with ancient PPC hardware
 #define kFramePixelType GL_UNSIGNED_SHORT_5_6_5
 
-#define kFrameTextureWidth 1024
+#define kFrameTextureWidth 2048		// a power of two that holds the widest frame (kWideWidthMax)
 #define kFrameTextureHeight 512
+_Static_assert(kFrameTextureWidth >= kWideWidthMax, "the frame texture is too narrow for the widescreen playfield");
 
 #if (kFramePixelType == GL_UNSIGNED_SHORT_5_6_5)
 	#define kFrameInternalFormat	GL_RGB

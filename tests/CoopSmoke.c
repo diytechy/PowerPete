@@ -663,7 +663,7 @@ static void CheckWideScreens(void)
   for (int scene=0;scene<5;scene++) for (int area=0;area<3;area++)
   {
    gIsInGame=false; gSceneNum=scene; gAreaNum=area; InitArea(); gIsInGame=true; most=SDL_max(most,MostItemsAwake());
-   if (scene==0 && area==0) { DrawObjects(); DisplayPlayfield(); if (gCoopEnabled) CoopDrawOverlay(); char name[64]; SDL_snprintf(name,sizeof(name),"wide-%s",shapes[s].screen); SavePicture(name); EraseObjects(); }
+   if (scene==0 && area==0) { DrawObjects(); DisplayPlayfield(); if (gCoopEnabled) CoopDrawOverlay(); char name[64]; SDL_snprintf(name,sizeof(name),"wide-%s",shapes[s].screen); SavePicture(name); Check(CoopShownRight(),"the whole picture reaches the screen, however it is stretched"); EraseObjects(); }
    int items=gNumItems; gNumItems=0; gTweenFrameFactor.L=0x10000; gOneMinusTweenFrameFactor.L=0;
    long x0=2*TILE_SIZE, y0=2*TILE_SIZE, x1=gPlayfieldWidth-2*TILE_SIZE-PF_WINDOW_WIDTH, y1=gPlayfieldHeight-2*TILE_SIZE-PF_WINDOW_HEIGHT;
    for (int leg=0;leg<4;leg++) // to the start, right and down, right to the edge, back

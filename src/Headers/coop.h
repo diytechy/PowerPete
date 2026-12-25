@@ -79,4 +79,5 @@ void CoopSetupSmokeInput(void);
 void CoopAttachTestControllers(void);
 void CoopRunSmokeTests(void);
 void CoopReportCrashes(void);
+bool CoopShownRight(void);
 #endif

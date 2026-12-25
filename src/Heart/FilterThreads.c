@@ -19,7 +19,7 @@ static SDL_Condition* gCondition_AllThreadsReady;	// Last thread tells main thre
 static bool gQuitRenderThreads = false;
 static int gNumThreadsReady = 0;
 
-static color_t gScratch[1024*512];  // todo: actual size
+static color_t gScratch[kWideWidthMax*512];  // room for the widest and highest frame
 static color_t* gFinalColor = NULL;
 
 typedef struct ThreadParams { int threadNum, firstRow, numRows; } ThreadParams;

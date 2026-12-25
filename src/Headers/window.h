@@ -2,6 +2,7 @@
 // WINDOWS.h
 //
 
+#pragma once
 
 					/* OFFSCREEN DEFINES */
 
@@ -32,6 +33,7 @@ void	BlankScreenArea(Rect);
 void	EraseStore(void);
 void	BlankEntireScreenArea(void);
 void	SetScreenOffsetForArea(void);
+enum { kWideWidthMin = 832, kWideWidthMax = 1152 };		// what the widescreen playfield can measure
 int		WideWidthForDisplay(int displayWidth, int displayHeight);
 int		GetWideWidth(void);
 void	SetScreenOffsetFor640x480(void);

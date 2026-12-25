@@ -75,11 +75,6 @@ uint8_t**		gPFMaskLookUpTable = nil;
 
 static const uint32_t	kDebugTextUpdateInterval = 1000;
 
-enum
-{
-	kWideWidthMin = 832,
-	kWideWidthMax = 1152,
-};
 static uint32_t			gDebugTextFrameAccumulator = 0;
 static uint64_t			gDebugTextLastUpdatedAt = 0;
 static char				gDebugTextBuffer[1024];

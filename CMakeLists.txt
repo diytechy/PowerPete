@@ -143,7 +143,7 @@ add_executable(${GAME_TARGET} ${GAME_SOURCES})
 
 option(COOP_SMOKE_TESTS "Include SDL virtual-controller gameplay smoke tests" OFF)
 if(COOP_SMOKE_TESTS)
- target_sources(${GAME_TARGET} PRIVATE tests/CoopSmoke.c tests/CrashReport.c)
+ target_sources(${GAME_TARGET} PRIVATE tests/CoopSmoke.c tests/CrashReport.c tests/WhatIsShown.c)
  target_compile_definitions(${GAME_TARGET} PRIVATE COOP_SMOKE_TESTS=1)
 endif()
 
