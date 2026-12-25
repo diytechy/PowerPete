@@ -74,11 +74,6 @@ uint8_t**		gPFMaskLookUpTable = nil;
 
 static const uint32_t	kDebugTextUpdateInterval = 1000;
 
-enum
-{
-	kWideWidthMin = 832,
-	kWideWidthMax = 1152,
-};
 static uint32_t			gDebugTextFrameAccumulator = 0;
 static uint64_t			gDebugTextLastUpdatedAt = 0;
 static char				gDebugTextBuffer[1024];
@@ -512,10 +507,33 @@ void PresentIndexedFramebuffer(void)
 	}
 }
 
+/*********** GET SDL_DISPLAYID FOR PREFERRED DISPLAY *************/
+//
+// GamePrefs.preferredDisplayMinus1 is an index into the array returned by
+// SDL_GetDisplays(), not SDL's own number for the monitor.
+//
+
+static SDL_DisplayID GetPreferredSDLDisplayID(void)
+{
+	int numDisplays = 0;
+	SDL_DisplayID* displays = SDL_GetDisplays(&numDisplays);
+	SDL_DisplayID preferredDisplay = 0;
+
+	if (displays && gGamePrefs.preferredDisplayMinus1 < numDisplays)
+		preferredDisplay = displays[gGamePrefs.preferredDisplayMinus1];
+
+	SDL_free(displays);
+
+	if (!preferredDisplay)		// that monitor is gone
+		preferredDisplay = SDL_GetDisplayForWindow(gSDLWindow);
+
+	return preferredDisplay;
+}
+
 static void MoveToPreferredDisplay(void)
 {
 	SDL_DisplayID currentDisplay = SDL_GetDisplayForWindow(gSDLWindow);
-	SDL_DisplayID preferredDisplay = 1 + gGamePrefs.preferredDisplayMinus1;
+	SDL_DisplayID preferredDisplay = GetPreferredSDLDisplayID();
 
 	if (currentDisplay != preferredDisplay)
 	{
@@ -563,7 +581,7 @@ void SetFullscreenMode(bool enforceDisplayPref)
 		if (enforceDisplayPref)
 		{
 			SDL_DisplayID currentDisplay = SDL_GetDisplayForWindow(gSDLWindow);
-			SDL_DisplayID preferredDisplay = gGamePrefs.preferredDisplayMinus1 + 1;
+			SDL_DisplayID preferredDisplay = GetPreferredSDLDisplayID();
 
 			if (currentDisplay != preferredDisplay)
 			{
@@ -610,10 +628,7 @@ int GetWideWidth(void)
 #ifdef __EMSCRIPTEN__
 	return kWideWidthMin;		// the embedding page sizes the canvas for this
 #else
-	const SDL_DisplayMode* mode = SDL_GetDesktopDisplayMode(gGamePrefs.preferredDisplayMinus1 + 1);
-
-	if (!mode)					// that monitor is gone
-		mode = SDL_GetDesktopDisplayMode(SDL_GetDisplayForWindow(gSDLWindow));
+	const SDL_DisplayMode* mode = SDL_GetDesktopDisplayMode(GetPreferredSDLDisplayID());
 
 	return mode ? WideWidthForDisplay(mode->w, mode->h) : kWideWidthMin;
 #endif
@@ -638,12 +653,7 @@ int GetMaxIntegerZoom(int displayWidth, int displayHeight)
 
 int GetMaxIntegerZoomForPreferredDisplay(void)
 {
-	SDL_DisplayID currentDisplay = SDL_GetDisplayForWindow(gSDLWindow);
-
-	int numDisplays = GetNumDisplays();
-	if (gGamePrefs.preferredDisplayMinus1 <= numDisplays)
-		currentDisplay = gGamePrefs.preferredDisplayMinus1 + 1;
-
+	SDL_DisplayID currentDisplay = GetPreferredSDLDisplayID();
 	SDL_Rect displayBounds = {.x=0, .y=0, .w=VISIBLE_WIDTH, .h=VISIBLE_HEIGHT};
 	bool success = SDL_GetDisplayUsableBounds(currentDisplay, &displayBounds);
 
@@ -676,8 +686,8 @@ void SetOptimalWindowSize(void)
 	SDL_SetWindowSize(gSDLWindow, VISIBLE_WIDTH * zoom, VISIBLE_HEIGHT * zoom);
 	SDL_SetWindowPosition(
 			gSDLWindow,
-			SDL_WINDOWPOS_CENTERED_DISPLAY(gGamePrefs.preferredDisplayMinus1 + 1),
-			SDL_WINDOWPOS_CENTERED_DISPLAY(gGamePrefs.preferredDisplayMinus1 + 1));
+			SDL_WINDOWPOS_CENTERED_DISPLAY(GetPreferredSDLDisplayID()),
+			SDL_WINDOWPOS_CENTERED_DISPLAY(GetPreferredSDLDisplayID()));
 
 	if (windowFlags & SDL_WINDOW_MAXIMIZED)
 	{
