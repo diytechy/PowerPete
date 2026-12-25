@@ -8,6 +8,7 @@ enum
 };
 
 Byte ASCIIToBigFont(char);
+int BigFontWidth(char);
 int MakeText(const char* label, int x, int y, int flags, long stringID);
 void DeleteAllText(void);
 void DeleteText(long stringID);

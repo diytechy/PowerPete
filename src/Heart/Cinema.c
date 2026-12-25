@@ -27,6 +27,7 @@
 #include "weapon.h"
 #include "font.h"
 #include "webhost.h"
+#include "pressstart.h"
 
 static void DoDifficultyScreen(void);
 
@@ -416,7 +417,7 @@ void DoSceneScreen(void)
 
 	LoadImage(imagePath, LOADIMAGE_FADEIN);
 
-	WaitWhileMusic();
+	WaitForPlayer();
 	StopMusic();
 
 }
@@ -1290,7 +1291,7 @@ short	counter,i;
 					/* SHOW MIKE @ REST */
 
 	SwitchAnim(mikeObj,0);							// stop mike blinking
-	WaitWhileMusic();
+	WaitForPlayer();
 
 	StopMusic();
 	ZapShapeTable(GROUP_OVERHEAD);

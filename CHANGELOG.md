@@ -5,6 +5,7 @@
     - Updated to SDL 3
     - Shots that look like hits now hit: thin shots count a little larger, and an enemy's body counts,
       not only its feet. Settings > Presentation > Hits brings back the original's rules.
+    - The map and the picture before a scene say which button goes on.
     - **NOTE:** The Mac version now requires macOS 10.13.
 
 - **3.0.2 hotfix for Windows only (Feb. 5, 2023)**

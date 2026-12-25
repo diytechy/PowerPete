@@ -60,6 +60,12 @@ Byte ASCIIToBigFont(char c)
 	return 0;
 }
 
+int BigFontWidth(char c)
+{
+	unsigned char cc = c;
+	return (cc < sizeof(kLetterWidths) / sizeof(kLetterWidths[0]) ? kLetterWidths[cc] : 13) + 1;
+}
+
 static void MoveText(void)
 {
 	GetObjectInfo();
